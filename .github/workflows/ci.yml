@@ -2,9 +2,9 @@ name: Web CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, 'codex/rounds-redesign' ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, 'codex/rounds-redesign' ]
 
 jobs:
   lint-and-typecheck:
@@ -16,7 +16,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
 
       - name: Install dependencies
@@ -27,3 +27,9 @@ jobs:
 
       - name: Run TypeScript typecheck
         run: npx tsc --noEmit
+      - name: Test inspection contracts
+        run: npx vitest run
+      - name: Build Next.js
+        run: npm run build
+        env:
+          NEXTAUTH_SECRET: ci-test-secret-not-for-production

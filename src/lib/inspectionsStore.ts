@@ -17,7 +17,7 @@ export interface Product {
   expiryDate: string;
   batchNo: string;
   netQuantity: string;
-  mrp: number;
+  mrp: number | null;
   complianceStatus: "compliant" | "non-compliant" | "pending";
 }
 
@@ -30,8 +30,11 @@ export interface Inspection {
   status: "completed" | "in-progress" | "scheduled";
   imageUrl: string;
   imageUrls?: string[];
+  ownerId?: string;
+  revision?: number;
+  analysisState?: string;
   findings: string[];
-  complianceScore: number;
+  complianceScore: number | null;
   detections?: Detection[];
 }
 
@@ -53,7 +56,7 @@ export interface RecentInspectionItem {
   location: string;
   date: string;
   status: string;
-  complianceScore: number;
+  complianceScore: number | null;
 }
 
 export interface StoreData {
@@ -62,7 +65,7 @@ export interface StoreData {
   violations: Violation[];
 }
 
-const STORAGE_KEY = "legal_metrology_inspections_data_v2";
+let volatileStore: StoreData | undefined;
 const EVENT_NAME = "legal-metrology-store-update";
 const IMAGE_PREFIX = "lm_img_";
 
@@ -148,10 +151,10 @@ export function loadStore(): StoreData {
   }
 
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = volatileStore && JSON.stringify(volatileStore);
     if (!raw) {
       const initial = getInitialStore();
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(initial));
+      volatileStore = initial;
       return initial;
     }
     const parsed: StoreData = JSON.parse(raw);
@@ -182,9 +185,9 @@ export function loadStore(): StoreData {
 // Ensure the local store is hydrated from the real DB on load
 let hasFetchedFromDB = false;
 export async function hydrateStoreFromDB(): Promise<void> {
-  if (typeof window === "undefined" || hasFetchedFromDB) return;
+  if (typeof window === "undefined") return;
   try {
-    const res = await fetch("/api/db/inspections");
+    const res = await fetch("/api/db/inspections", {cache:"no-store"});
     if (res.ok) {
       const data = await res.json();
       const newStore = {
@@ -223,6 +226,9 @@ export async function hydrateStoreFromDB(): Promise<void> {
       });
       saveStore(newStore);
       hasFetchedFromDB = true;
+    } else {
+      volatileStore=undefined;
+      window.dispatchEvent(new CustomEvent(EVENT_NAME));
     }
   } catch (err) {
     console.error("Failed to hydrate from DB", err);
@@ -274,7 +280,7 @@ export function saveStore(data: StoreData): void {
   const slimData: StoreData = { ...data, inspections: slimInspections };
 
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(slimData));
+    volatileStore = slimData;
     window.dispatchEvent(new CustomEvent(EVENT_NAME, { detail: loadStore() }));
   } catch (err) {
     console.warn("localStorage quota exceeded even with slim items.", err);
@@ -286,7 +292,7 @@ export function saveStore(data: StoreData): void {
           imageUrl: `__idb__${ins.id}`,
         })),
       };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(barebonesData));
+      volatileStore = barebonesData;
       window.dispatchEvent(new CustomEvent(EVENT_NAME, { detail: loadStore() }));
     } catch (fallbackErr) {
       console.error("Critical failure: Could not save store.", fallbackErr);
@@ -346,6 +352,9 @@ export interface SaveScannedPayload {
   detections: Detection[];
   imageUrl: string;
   imageUrls?: string[];
+  ownerId?: string;
+  revision?: number;
+  analysisState?: string;
   inspectorName?: string;
   location?: string;
 }
@@ -513,22 +522,24 @@ export function updateInspectionProduct(
   }
 }
 
-export function deleteInspection(inspectionId: string): void {
+export async function deleteInspection(inspectionId: string): Promise<void> {
+  const response=await fetch("/api/db/inspections/"+encodeURIComponent(inspectionId),{method:"DELETE"});
+  if(!response.ok)throw new Error((await response.json()).error||"Could not delete this inspection.");
   const store = loadStore();
-  
+
   const inspectionIndex = store.inspections.findIndex((i) => i.id === inspectionId);
   if (inspectionIndex !== -1) {
     const productId = store.inspections[inspectionIndex].productId;
-    
+
     // Remove the inspection
     store.inspections.splice(inspectionIndex, 1);
-    
+
     // Remove the associated product
     store.products = store.products.filter(p => p.id !== productId);
-    
+
     // Remove all associated violations
     store.violations = store.violations.filter(v => v.inspectionId !== inspectionId);
-    
+
     memoryImageCache.delete(inspectionId);
     deleteImageFromIDB(inspectionId);
     if (typeof window !== "undefined") {
@@ -539,19 +550,14 @@ export function deleteInspection(inspectionId: string): void {
 
     saveStore(store);
 
-    // Background sync to real DB
-    if (typeof window !== "undefined") {
-      fetch(`/api/db/inspections/${inspectionId}`, {
-        method: "DELETE"
-      }).catch(console.error);
-    }
+
   }
 }
 
 export function getDynamicDashboardStats(): {
   kpiStats: {
     totalInspections: number;
-    complianceRate: number;
+    complianceRate: number | null;
     activeViolations: number;
     pendingAudits: number;
     trend: {
@@ -569,7 +575,9 @@ export function getDynamicDashboardStats(): {
 
   const total = store.inspections.length;
   const compliantCount = store.products.filter((p) => p.complianceStatus === "compliant").length;
-  const complianceRate = total > 0 ? Number(((compliantCount / total) * 100).toFixed(1)) : 85.0;
+  const reviewed = store.inspections.filter(i => i.status === "completed");
+  const reviewedPasses = reviewed.filter(i => store.products.find(p => p.id === i.productId)?.complianceStatus === "compliant").length;
+  const complianceRate = reviewed.length ? Number(((reviewedPasses / reviewed.length) * 100).toFixed(1)) : null;
 
   const activeViolations = store.violations.filter((v) => v.status === "open").length;
   const pendingAudits = store.inspections.filter((i) => i.status === "in-progress" || i.status === "scheduled").length;
@@ -583,7 +591,7 @@ export function getDynamicDashboardStats(): {
       location: ins.location,
       date: ins.date,
       status: ins.status,
-      complianceScore: ins.complianceScore || (prod?.complianceStatus === "compliant" ? 95 : 65),
+      complianceScore: ins.complianceScore,
     };
   });
 
@@ -617,20 +625,20 @@ export function getDynamicDashboardStats(): {
       category,
       count: count,
     }));
-    
+
   // If no violations exist yet, provide a single placeholder so pie chart renders a grey ring
   if (violationsByCategory.length === 0) {
-    violationsByCategory.push({ category: "No Violations Found", count: 1 });
+    // Empty analytics use a real zero denominator.
   }
 
   // Calculate dynamic Monthly Trend for the Area Chart
   const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const currentDate = new Date();
-  
+
   // Generate buckets for the last 6 months
   const monthlyTrendMap: Record<string, { inspections: number; violations: number }> = {};
   const monthlyTrendArray = [];
-  
+
   for (let i = 5; i >= 0; i--) {
     const d = new Date(currentDate.getFullYear(), currentDate.getMonth() - i, 1);
     const label = `${monthNames[d.getMonth()]} ${d.getFullYear().toString().substring(2)}`;
@@ -672,7 +680,7 @@ export function getDynamicDashboardStats(): {
       activeViolations: activeViolations,
       pendingAudits: pendingAudits,
       trend: {
-        totalInspections: total > 0 ? 100 : 0, 
+        totalInspections: 0,
         complianceRate: 0,
         activeViolations: 0,
         pendingAudits: 0,

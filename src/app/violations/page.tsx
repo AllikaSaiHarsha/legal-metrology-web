@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import { request } from "@/lib/rounds/client";
 import { motion } from "motion/react";
 import Sidebar from "@/components/Sidebar";
 import TopBar from "@/components/TopBar";
@@ -31,12 +32,15 @@ import {
 interface Violation {
   id: string;
   ruleTitle: string;
-  severity: "high" | "medium" | "low";
+  ruleCode:string;
+  remediation:string;
+  severity: string;
   description: string;
   status: string;
   createdAt: string;
   inspection: {
     id: string;
+    ownerId:string|null;
     product: {
       name: string;
     };
@@ -48,6 +52,22 @@ export default function ViolationsPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [filterSeverity, setFilterSeverity] = useState("all");
+  const [filterStatus,setFilterStatus]=useState("");
+  const [viewer,setViewer]=useState<{id:string;role:string}>();
+  const [selected,setSelected]=useState<Violation>();
+  const [reason,setReason]=useState("");
+  const [decision,setDecision]=useState("resolved");
+  const [error,setError]=useState("");
+  useEffect(()=>{void request<{id:string;role:string}>("/me").then(setViewer).catch(()=>undefined);},[]);
+  const severity=(value:string)=>({critical:"high",major:"medium",minor:"low"} as Record<string,string>)[value.toLowerCase()]||value.toLowerCase();
+  async function updateFinding(){
+    if(!selected)return;
+    try{
+      const resp=await fetch("/api/db/violations",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:selected.id,reason,status:decision})});
+      if(!resp.ok)throw new Error((await resp.json()).error||"Unable to update finding");
+      setViolations(prev=>prev.map(item=>item.id===selected.id?{...item,status:decision}:item));setSelected(undefined);setReason("");setError("");
+    }catch(err){setError((err as Error).message);}
+  }
 
   useEffect(() => {
     let isCancelled = false;
@@ -77,18 +97,18 @@ export default function ViolationsPage() {
 
   const filteredViolations = violations.filter((v) => {
     const matchesSearch =
-      v.ruleTitle.toLowerCase().includes(search.toLowerCase()) ||
+      v.ruleTitle.toLowerCase().includes(search.toLowerCase()) || v.ruleCode.toLowerCase().includes(search.toLowerCase()) ||
       v.description.toLowerCase().includes(search.toLowerCase()) ||
       v.inspection?.product?.name.toLowerCase().includes(search.toLowerCase());
     const matchesSeverity =
-      filterSeverity === "all" || v.severity.toLowerCase() === filterSeverity.toLowerCase();
+      filterSeverity === "all" || severity(v.severity) === filterSeverity.toLowerCase();
 
-    return matchesSearch && matchesSeverity;
+    return matchesSearch && matchesSeverity && (!filterStatus || v.status===filterStatus);
   });
 
-  const highCount = violations.filter((v) => v.severity.toLowerCase() === "high").length;
-  const medCount = violations.filter((v) => v.severity.toLowerCase() === "medium").length;
-  const lowCount = violations.filter((v) => v.severity.toLowerCase() === "low").length;
+  const highCount = violations.filter((v) => severity(v.severity) === "high").length;
+  const medCount = violations.filter((v) => severity(v.severity) === "medium").length;
+  const lowCount = violations.filter((v) => severity(v.severity) === "low").length;
 
   return (
     <div className="flex min-h-screen bg-slate-950 text-slate-100">
@@ -100,6 +120,13 @@ export default function ViolationsPage() {
         />
 
         <div className="p-8 max-w-7xl space-y-6">
+          <label className="rounds-fields">Finding status<select value={filterStatus} onChange={e=>setFilterStatus(e.target.value)}>
+           <option value="">All findings</option><option value="open">Open</option><option value="under-review">Under review</option><option value="resolved">Resolved</option></select></label>
+          {error&&<p role="alert" className="rounds-alert">{error}</p>}
+          {selected&&<section className="rounds-card rounds-score"><h2>{selected.ruleTitle}</h2><p>{selected.description}</p><p>{selected.remediation}</p>
+           <div className="rounds-fields"><label>Status<select value={decision} onChange={e=>setDecision(e.target.value)}><option value="resolved">Resolved</option><option value="open">Open</option><option value="under-review">Under review</option></select></label>
+           <label>Reason<input value={reason} onChange={e=>setReason(e.target.value)}/></label>
+           <div className="rounds-actions"><button className="rounds-button rounds-primary" disabled={!reason.trim()} onClick={updateFinding}>Save finding status</button><button className="rounds-button" onClick={()=>setSelected(undefined)}>Cancel</button></div></div></section>}
           {/* Top Severity Breakdown Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             <BentoCard delay={0.05} glowColor="rgba(239, 68, 68, 0.2)">
@@ -240,7 +267,7 @@ export default function ViolationsPage() {
                   </TableRow>
                 ) : (
                   filteredViolations.map((v) => {
-                    const sev = v.severity.toLowerCase();
+                    const sev = severity(v.severity);
                     const badgeVariant =
                       sev === "high" ? "destructive" : sev === "medium" ? "warning" : "default";
 
@@ -254,6 +281,8 @@ export default function ViolationsPage() {
 
                         <TableCell>
                           <p className="font-semibold text-xs text-slate-100">{v.ruleTitle}</p>
+                          <details><summary>Finding details</summary><p>{v.ruleCode}</p><p>{v.remediation}</p></details>
+                          {(viewer?.role==="admin"||viewer?.id===v.inspection?.ownerId)&&<button className="rounds-button" onClick={()=>{setSelected(v);setDecision(v.status);setReason("");}}>Update status</button>}
                           <p className="text-[11px] text-slate-400 mt-0.5 line-clamp-1">
                             {v.description}
                           </p>

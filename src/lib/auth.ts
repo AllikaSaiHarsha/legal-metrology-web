@@ -1,95 +1,43 @@
 import { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
-import { PrismaAdapter } from "@auth/prisma-adapter";
 import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
 
+export async function demoOfficer() {
+ if (process.env.ROUNDS_DEMO_MODE !== "1" || !process.env.ROUNDS_DEMO_EMAIL) return null;
+ const user = await prisma.user.findUnique({ where: {email:process.env.ROUNDS_DEMO_EMAIL},
+  select:{ id:true, name:true, email:true, role:true, teamId:true } });
+ return user?.teamId === "demo" && user.role === "inspector" ? user : null;
+}
+
 export const authOptions: NextAuthOptions = {
-  session: {
-    strategy: "jwt",
+ session:{ strategy:"jwt" },
+ providers:[CredentialsProvider({
+  name:"Officer credentials",
+  credentials:{email:{label:"Email",type:"email"},password:{label:"Password",type:"password"},demo:{label:"Demo",type:"text"}},
+  async authorize(credentials) {
+   if (credentials?.demo === "1") return demoOfficer();
+   const email = credentials?.email?.trim().toLowerCase();
+   const password = credentials?.password;
+   if (!email || !password || password.length > 256) return null;
+   const user = await prisma.user.findUnique({ where:{email} });
+   if (!user?.password || !await bcrypt.compare(password,user.password)) return null;
+   return { id:user.id, email:user.email, name:user.name, role:user.role, teamId:user.teamId };
   },
-  providers: [
-    CredentialsProvider({
-      name: "Credentials",
-      credentials: {
-        email: { label: "Email", type: "text" },
-        password: { label: "Password", type: "password" },
-      },
-      async authorize(credentials) {
-        if (!credentials?.email || !credentials?.password) {
-          throw new Error("Invalid credentials");
-        }
-
-        const email = credentials.email.toLowerCase();
-
-        // 1. Try DB user if available
-        try {
-          const user = await prisma.user.findUnique({
-            where: { email },
-          });
-
-          if (user && user.password) {
-            const isValid = await bcrypt.compare(credentials.password, user.password);
-            if (isValid) {
-              return {
-                id: user.id,
-                email: user.email,
-                name: user.name,
-                role: user.role,
-              };
-            }
-          }
-        } catch (dbError) {
-          console.warn("DB authentication unavailable, checking preview fallback:", dbError);
-        }
-
-        // 2. Built-in fallback credentials for preview environments
-        if (
-          (email === "admin@metrology.gov" || email === "admin@example.com") &&
-          credentials.password === "admin"
-        ) {
-          return {
-            id: "USR-001",
-            email: "admin@metrology.gov",
-            name: "Rajesh Kumar (Director)",
-            role: "admin",
-          };
-        }
-
-        if (
-          (email === "inspector@legalmetrology.gov" || email === "officer@metrology.gov") &&
-          (credentials.password === "admin" || credentials.password === "officer123")
-        ) {
-          return {
-            id: "USR-002",
-            email: "inspector@legalmetrology.gov",
-            name: "Priya Sharma (Senior Metrologist)",
-            role: "inspector",
-          };
-        }
-
-        throw new Error("Invalid email or password");
-      },
-    }),
-  ],
-  callbacks: {
-    async jwt({ token, user }) {
-      if (user) {
-        token.id = user.id;
-        token.role = (user as any).role;
-      }
-      return token;
-    },
-    async session({ session, token }) {
-      if (session.user) {
-        (session.user as any).id = token.id;
-        (session.user as any).role = token.role;
-      }
-      return session;
-    },
+ })],
+ callbacks: {
+  async jwt({token,user}) {
+   if(user){token.id=user.id;token.role=(user as {role?:string}).role;}
+   return token;
   },
-  pages: {
-    signIn: "/login",
+  async session({session,token}) {
+   if(session.user&&token.id){
+    const user=await prisma.user.findUnique({where:{id:String(token.id)},select:{role:true,teamId:true}});
+    Object.assign(session.user,{id:user?token.id:undefined,role:user?.role,teamId:user?.teamId});
+   }
+   return session;
   },
-  secret: process.env.NEXTAUTH_SECRET || "super-secret-metrology-key-legal-metrology-2026",
+ },
+ pages:{signIn:"/login"},
+ secret:process.env.NEXTAUTH_SECRET,
 };

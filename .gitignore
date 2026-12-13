@@ -25,3 +25,7 @@ public/uploads/*
 !public/uploads/.gitkeep
 .claude/
 CLAUDE.md
+
+/test-results/
+
+/playwright-report/

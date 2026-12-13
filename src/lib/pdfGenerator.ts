@@ -62,7 +62,7 @@ export function generateInspectionPDF(options: PDFReportOptions): void {
   );
 
   // Certificate Reference Details Box
-  const isCompliant = violations.length === 0 && (inspection.complianceScore >= 80);
+  const isCompliant = product?.complianceStatus === "compliant";
   const statusLabel = isCompliant ? "COMPLIANT" : "NON-COMPLIANT";
   const statusColor = isCompliant ? emeraldGreen : roseRed;
 
@@ -99,7 +99,7 @@ export function generateInspectionPDF(options: PDFReportOptions): void {
 
   doc.setFont("helvetica", "bold");
   doc.setTextColor(statusColor[0], statusColor[1], statusColor[2]);
-  doc.text(`${statusLabel} (${inspection.complianceScore || (isCompliant ? 100 : 65)}%)`, 140, y + 20);
+  doc.text(`${statusLabel} (${inspection.complianceScore ?? "Unavailable"}%)`, 140, y + 20);
 
   // --- Section 1: Product Information ---
   y += 32;
@@ -119,7 +119,7 @@ export function generateInspectionPDF(options: PDFReportOptions): void {
   const mfrName = product ? product.manufacturer : "Per Packaging OCR";
   const batchNo = product ? product.batchNo : "LOT-2024-STD";
   const netQty = product ? product.netQuantity : "Declared on Pack";
-  const mrpVal = product ? `Rs. ${product.mrp.toFixed(2)}` : "Declared on Pack";
+  const mrpVal = product?.mrp != null ? `Rs. ${product.mrp.toFixed(2)}` : "Unavailable";
   const mfgDt = product ? product.mfgDate : "Declared on Pack";
   const expDt = product ? product.expiryDate : "Declared on Pack";
 

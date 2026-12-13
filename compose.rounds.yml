@@ -1,0 +1,32 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: rounds
+      POSTGRES_USER: rounds
+      POSTGRES_PASSWORD: rounds-local-only
+    ports: ["127.0.0.1:55432:5432"]
+    volumes: [rounds-postgres:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rounds"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+  storage:
+    image: quay.io/minio/minio:RELEASE.2025-04-22T22-12-26Z
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: rounds-local
+      MINIO_ROOT_PASSWORD: rounds-local-only
+      MINIO_API_CORS_ALLOW_ORIGIN: http://localhost:3000
+    ports: ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"]
+    volumes: [rounds-evidence:/data]
+  bucket:
+    image: quay.io/minio/mc:RELEASE.2025-04-16T18-13-26Z
+    depends_on: [storage]
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - until mc alias set local http://storage:9000 rounds-local rounds-local-only && mc ready local; do sleep 2; done; mc mb --ignore-existing local/evidence
+volumes:
+  rounds-postgres:
+  rounds-evidence:

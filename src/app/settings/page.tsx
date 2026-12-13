@@ -34,6 +34,19 @@ export default function SettingsPage() {
   const [emailAlerts, setEmailAlerts] = useState(true);
   const [strictOcr, setStrictOcr] = useState(true);
   const [autoSave, setAutoSave] = useState(true);
+  const [vision,setVision]=useState<{available:boolean;configured:boolean}>();
+  useEffect(()=>{
+    fetch("/api/v2/vision-health",{cache:"no-store"}).then(response=>response.ok?response.json():null).then(setVision).catch(()=>setVision({available:false,configured:false}));
+  },[]);
+  useEffect(() => {
+    fetch("/api/v2/me/preferences", {cache:"no-store"}).then(response=>response.ok?response.json():{}).then((value: {autoSave?:boolean;strictReview?:boolean;emailAlerts?:boolean})=>{
+      setAutoSave(value.autoSave??true);setStrictOcr(value.strictReview??true);setEmailAlerts(value.emailAlerts??false);
+    }).catch(()=>undefined);
+  },[]);
+  function updatePreference(key:string,value:boolean){
+    fetch("/api/v2/me/preferences",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({[key]:value})})
+      .then(response=>{if(!response.ok)throw new Error("Preference could not be saved");}).catch(error=>alert(error.message));
+  }
 
   useEffect(() => {
     if (session?.user?.name) {
@@ -247,12 +260,12 @@ export default function SettingsPage() {
                     <div>
                       <h4 className="text-xs font-semibold text-slate-200">Email Alerts</h4>
                       <p className="text-[11px] text-slate-400 mt-0.5">
-                        Notify upon high severity infraction
+                        Preference is saved for the officer account
                       </p>
                     </div>
                     <button
                       type="button"
-                      onClick={() => setEmailAlerts(!emailAlerts)}
+                      onClick={() => {setEmailAlerts(!emailAlerts);updatePreference("emailAlerts",!emailAlerts);}}
                       className={`w-9 h-5 rounded-full transition-colors relative ${
                         emailAlerts ? "bg-blue-600" : "bg-slate-700"
                       }`}
@@ -269,12 +282,12 @@ export default function SettingsPage() {
                     <div>
                       <h4 className="text-xs font-semibold text-slate-200">Strict OCR Heuristic</h4>
                       <p className="text-[11px] text-slate-400 mt-0.5">
-                        Confidence threshold &gt; 92%
+                        Show uncertain readings for review
                       </p>
                     </div>
                     <button
                       type="button"
-                      onClick={() => setStrictOcr(!strictOcr)}
+                      onClick={() => {setStrictOcr(!strictOcr);updatePreference("strictReview",!strictOcr);}}
                       className={`w-9 h-5 rounded-full transition-colors relative ${
                         strictOcr ? "bg-blue-600" : "bg-slate-700"
                       }`}
@@ -296,7 +309,7 @@ export default function SettingsPage() {
                     </div>
                     <button
                       type="button"
-                      onClick={() => setAutoSave(!autoSave)}
+                      onClick={() => {setAutoSave(!autoSave);updatePreference("autoSave",!autoSave);}}
                       className={`w-9 h-5 rounded-full transition-colors relative ${
                         autoSave ? "bg-blue-600" : "bg-slate-700"
                       }`}
@@ -320,7 +333,7 @@ export default function SettingsPage() {
                     <h3 className="text-sm font-bold text-slate-100">
                       Neural Engine Status
                     </h3>
-                    <p className="text-xs text-slate-400 font-mono">Gemini 2.5 Flash Multimodal</p>
+                    <p className="text-xs text-slate-400 font-mono">Gemini Vision</p>
                   </div>
                 </div>
                 <p className="text-xs text-slate-400 leading-relaxed mb-4">
@@ -332,7 +345,7 @@ export default function SettingsPage() {
                       <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                       <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
                     </span>
-                    <span className="text-xs font-semibold text-slate-200">Pipeline Operational</span>
+                    <span className="text-xs font-semibold text-slate-200">{!vision?"Checking":vision.available?(vision.configured?"Ready":"Service reachable. Model key unavailable."): "Service unavailable"}</span>
                   </div>
                   <Badge variant="success" className="text-[10px]">
                     200 OK

@@ -52,6 +52,7 @@ export function CommandMenu() {
     { id: "dash", name: "Overview Dashboard", category: "Navigation", icon: LayoutDashboard, href: "/" },
     { id: "scan", name: "Live Vision Scanner", category: "Navigation", icon: ScanSearch, href: "/scan", badge: "FASTAPI" },
     { id: "insp", name: "Inspections Registry", category: "Navigation", icon: ClipboardCheck, href: "/inspections" },
+    { id: "visits", name: "Visits", category: "Navigation", icon: ClipboardCheck, href: "/visits" },
     { id: "prod", name: "Packaged Products", category: "Navigation", icon: Package, href: "/products" },
     { id: "viol", name: "Violations Database", category: "Navigation", icon: AlertTriangle, href: "/violations" },
     { id: "rep", name: "Statutory Reports & Certificates", category: "Navigation", icon: BarChart3, href: "/reports" },

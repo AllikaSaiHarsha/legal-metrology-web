@@ -1,0 +1,11 @@
+export const fields = ["product_name","net_quantity","mrp","unit_sale_price","manufacture_date","expiry_date","consumer_care","manufacturer","country_of_origin"] as const;
+export type Field = typeof fields[number];
+export type Outcome = "passed" | "failed" | "needs_review" | "not_applicable";
+export type Box = { x: number; y: number; width: number; height: number };
+export type Observation = { id: string; field: Field; text: string; panelId: string; box: Box | null; outcome: Outcome };
+export type Declaration = { id: Field; label: string; outcome: Outcome; value: string | null; reason: string; observations: Observation[] };
+export type Assessment = { version: string; score: number | null; provisional: boolean; verdict: "compliant"|"non_compliant"|"needs_review"; fields: Declaration[]; counts: Record<Outcome, number>; applicableCount: number };
+export type Review = { field: Field; outcome: Outcome; value?: string; reason: string; observationId?: string; original?: string | null };
+export type PanelSpec = { id: string; label: string; mime: string; sha256: string; byteLength: number };
+export type PanelResult = { panelId: string; state: "complete"|"failed"; observations: Observation[]; width?: number; height?: number; model?: string; retryable?: boolean; error?: string };
+export type Stop = { id?: string; name: string; address: string; ordinal: number; latitude: number | null; longitude: number | null; expected: number };
