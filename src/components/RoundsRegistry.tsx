@@ -11,13 +11,17 @@ type Entry = {
  complianceScore:number|null; revision:number; product:{name:string;manufacturer:string;complianceStatus:string};
  _count:{violations:number};
 };
-type Registry = {items:Entry[];total:number;page:number;perPage:number};
+type Registry = {
+ items:Entry[];total:number;page:number;perPage:number;
+ summary?:{inspections:number;reviewed:number;compliant:number;findings:number;average:number|null};
+};
+const emptyFilters={officer:"",location:"",from:"",to:""};
 const displayDate=(raw:string)=>{
  const value=new Date(raw);
  return Number.isNaN(value.getTime())?raw:value.toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata",day:"numeric",month:"short",year:"numeric"});
 };
 function statusLabel(item:Entry) {
- if(item.status==="completed") return item.product.complianceStatus==="compliant"?"Compliant":item.product.complianceStatus==="non-compliant"?"Non-compliant":"Reviewed";
+ if(item.status==="completed") return item.complianceScore==null?"Reviewed":item.complianceScore===100?"Compliant":"Non-compliant";
  if(item.analysisState==="failed") return "Evidence needs attention";
  if(["queued","running"].includes(item.analysisState)) return "Awaiting analysis";
  return item.status==="scheduled"?"Scheduled":"Pending review";
@@ -29,6 +33,8 @@ export default function RoundsRegistry({reportMode=false}: {reportMode?:boolean}
  const [query,setQuery]=useState("");
  const [search,setSearch]=useState("");
  const [status,setStatus]=useState("");
+ const [filters,setFilters]=useState(emptyFilters);
+ const [activeFilters,setActiveFilters]=useState(emptyFilters);
  const [page,setPage]=useState(1);
  const [epoch,setEpoch]=useState(0);
  const [busy,setBusy]=useState("");
@@ -38,10 +44,10 @@ export default function RoundsRegistry({reportMode=false}: {reportMode?:boolean}
  useEffect(()=>{void request<{id:string;role:string}>("/me").then(setUser).catch(()=>undefined);},[]);
  useEffect(()=>{
   let live=true;
-  const params=new URLSearchParams({q:search,page:String(page),status});
+  const params=new URLSearchParams({q:search,page:String(page),status,...activeFilters});
   void request<Registry>("/inspections?"+params).then(value=>{if(live)setRegistry(value);}).catch(err=>{if(live)setError(err.message);});
   return()=>{live=false;};
- },[search,status,page,epoch]);
+ },[search,status,page,epoch,activeFilters]);
 
  async function exportFile(item:Entry,format:"pdf"|"csv"|"json") {
   setBusy(item.id);setError("");
@@ -61,13 +67,30 @@ export default function RoundsRegistry({reportMode=false}: {reportMode?:boolean}
   <Link href="/scan" className="rounds-button rounds-primary"><ScanLine size={18}/>New scan</Link></div>
   {error&&<p role="alert" className="rounds-alert">{error}</p>}
   {message&&<p role="status" className="rounds-message">{message}</p>}
-  <form className="rounds-card rounds-registry-tools" onSubmit={event=>{event.preventDefault();setPage(1);setSearch(query.trim());setError("");}}>
+  {registry?.summary&&<section className="rounds-overview rounds-registry-summary" aria-label="Registry totals">
+   {[
+    ["Inspections",registry.summary.inspections],
+    [reportMode?"Compliant":"Reviewed",reportMode?registry.summary.compliant:registry.summary.reviewed],
+    ["With findings",registry.summary.findings],
+    [reportMode?"Average reviewed score":"Pending review",reportMode?(registry.summary.average===null?"—":Math.round(registry.summary.average)+"%"):registry.summary.inspections-registry.summary.reviewed],
+   ].map(([label,value])=><div className="rounds-card rounds-score" key={label}><p>{label}</p><h2>{value}</h2></div>)}
+  </section>}
+  <form className="rounds-card rounds-registry-tools" onSubmit={event=>{event.preventDefault();setPage(1);setSearch(query.trim());setActiveFilters({...filters});setError("");}}>
    <label><span>Search</span><input className="rounds-input" placeholder="Product, officer, location or inspection ID" value={query} onChange={event=>setQuery(event.target.value)}/></label>
    <label><span>Status</span><select className="rounds-input" value={status} onChange={event=>{setStatus(event.target.value);setPage(1);}}>
     <option value="">All inspections</option><option value="completed">Reviewed</option><option value="in-progress">In progress</option>
     <option value="violations">With findings</option><option value="compliant">Compliant</option><option value="non-compliant">Non-compliant</option>
    </select></label>
    <button className="rounds-button rounds-primary">Search</button>
+   <details className="rounds-registry-filters">
+    <summary>Officer, location and dates</summary>
+    <div>
+     {([["officer","Officer","text"],["location","Location","text"],["from","From date","date"],["to","Through date","date"]] as const)
+      .map(([key,label,type])=><label key={key}><span>{label}</span><input className="rounds-input" type={type} value={filters[key]}
+        onChange={event=>setFilters({...filters,[key]:event.target.value})}/></label>)}
+     <button className="rounds-button" onClick={()=>{setPage(1);setFilters(emptyFilters);setActiveFilters(emptyFilters);}} type="button">Clear filters</button>
+    </div>
+   </details>
   </form>
   <section className="rounds-card rounds-chart rounds-registry">
    {registry?.items.length?<div className="rounds-table-frame"><table><thead><tr>{["Inspection","Officer / location","Date","Status","Score","Actions"].map(text=><th key={text}>{text}</th>)}</tr></thead>

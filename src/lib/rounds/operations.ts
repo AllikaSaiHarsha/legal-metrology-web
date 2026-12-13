@@ -79,10 +79,10 @@ export async function finishJob(id: string, body: Record<string, unknown>) {
 
 export async function dashboard(user: Actor) {
   const recent = await prisma.inspection.findMany({ where: { teamId: user.teamId, deletedAt: null, status: { not: "draft" } },
-    orderBy: { createdAt: "desc" }, take: 8, include: { product: true } });
+    orderBy: { createdAt: "desc" }, take: 8, include: { product: true, snapshot: true } });
   const where = { teamId: user.teamId, deletedAt: null, status: { not: "draft" } };
   const [total, compliant, reviewed, openFlags, pending, uploads, delayed, visitCount, completedVisits] = await Promise.all([
-    prisma.inspection.count({ where }), prisma.inspection.count({ where: { ...where, status: "completed", product: { complianceStatus: "compliant" } } }),
+    prisma.inspection.count({ where }), prisma.inspection.count({ where: { ...where, status: "completed", complianceScore: 100 } }),
     prisma.inspection.count({ where: { ...where, status: "completed" } }),
     prisma.violation.count({ where: { status: "open", inspection: where } }),
     prisma.inspection.count({ where: { ...where, status: "in-progress" } }),
@@ -93,7 +93,7 @@ export async function dashboard(user: Actor) {
   ]);
   return { total, reviewed, complianceRate: reviewed ? Math.round(100 * compliant / reviewed) : null,
     openFlags, pending, uploads, delayed, visitCount, completedVisits, recent: recent.map(row => ({
-      id: row.id, date: row.date, inspector: row.inspector, status: row.status, product: row.product.name, score: row.complianceScore })) };
+      id: row.id, date: row.date, inspector: row.inspector, status: row.status, product: (row.snapshot?.data as { name?: string } | undefined)?.name || row.product.name, score: row.complianceScore })) };
 }
 
 const routeWithStops = {

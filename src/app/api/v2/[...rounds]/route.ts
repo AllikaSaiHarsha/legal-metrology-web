@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import type { Prisma } from "@prisma/client";
 import { demoOfficer } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { actor, hash, requireService, requireOwner, tokens, verifyCredentials } from "@/lib/rounds/auth";
@@ -76,16 +77,39 @@ async function handle(request: Request, context: RouteContext) {
         const q = params.get("q")?.trim().slice(0, 100);
         const page = Math.max(1, Math.min(10000, Number.parseInt(params.get("page") || "1") || 1));
         const status = params.get("status");
-        const where = { teamId: user.teamId, deletedAt: null,
+        const officer = params.get("officer")?.trim().slice(0, 100);
+        const location = params.get("location")?.trim().slice(0, 100);
+        const dateFilter = (value: string | null) => value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : undefined;
+        const from = dateFilter(params.get("from"));
+        const to = dateFilter(params.get("to"));
+        const visible = { teamId: user.teamId, deletedAt: null, status: { not: "draft" } };
+        const where: Prisma.InspectionWhereInput = { ...visible,
+          ...(officer ? { inspector: { contains: officer, mode: "insensitive" } } : {}),
+          ...(location ? { location: { contains: location, mode: "insensitive" } } : {}),
+          ...(from || to ? { date: { gte: from, lte: to ? to + "T23:59:59.999Z" : undefined } } : {}),
           status: status && ["completed", "in-progress", "scheduled"].includes(status) ? status :
           status && ["compliant","non-compliant"].includes(status) ? "completed" : { not: "draft" },
-          ...(status && ["compliant","non-compliant"].includes(status) ? { product: { complianceStatus: status } } : {}),
+          ...(status === "compliant" ? { complianceScore: 100 } : {}),
+          ...(status === "non-compliant" ? { complianceScore: { lt: 100 } } : {}),
           ...(status === "violations" ? { violations: { some: { status: { not: "resolved" } } } } : {}),
           ...(q ? { OR: [{ id: { contains: q, mode: "insensitive" as const } }, { inspector: { contains: q, mode: "insensitive" as const } },
             { location: { contains: q, mode: "insensitive" as const } }, { product: { name: { contains: q, mode: "insensitive" as const } } }] } : {}) };
-        const [items, total] = await Promise.all([prisma.inspection.findMany({ where, skip: (page - 1) * 20, take: 20,
-          orderBy: [{ createdAt: "desc" }, { id: "desc" }], include: { product: true, _count:{select:{violations:{where:{status:{not:"resolved"}}}}} } }), prisma.inspection.count({ where })]);
-        return json({ items, page, total, perPage: 20 });
+        const [rows, total, inspections, reviewed, compliant, findings, average] = await Promise.all([
+          prisma.inspection.findMany({ where, skip: (page - 1) * 20, take: 20,
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+            include: { product: true, snapshot: true, _count: { select: { violations: { where: { status: { not: "resolved" } } } } } } }),
+          prisma.inspection.count({ where }),
+          prisma.inspection.count({ where: visible }),
+          prisma.inspection.count({ where: { ...visible, status: "completed" } }),
+          prisma.inspection.count({ where: { ...visible, status: "completed", complianceScore: 100 } }),
+          prisma.inspection.count({ where: { ...visible, violations: { some: { status: { not: "resolved" } } } } }),
+          prisma.inspection.aggregate({ where: { ...visible, status: "completed" }, _avg: { complianceScore: true } }),
+        ]);
+        const items = rows.map(({ snapshot, product, ...row }) => ({
+          ...row, product: { ...product, ...(snapshot?.data as Record<string, unknown> | undefined) },
+        }));
+        return json({ items, page, total, perPage: 20,
+          summary: { inspections, reviewed, compliant, findings, average: average._avg.complianceScore } });
       }
     }
     const match = /^inspections\/([^/]+)(?:\/(.+))?$/.exec(path);

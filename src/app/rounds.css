@@ -106,3 +106,8 @@ body :is([class*="bg-slate-900/"],[class*="bg-zinc-900/"],[class*="bg-slate-800/
 body :is(.text-emerald-400,.text-green-400){color:#18794e}
 body :is(.text-amber-400,.text-yellow-400){color:#804700}
 body :is(.text-red-400,.text-rose-400){color:#a42e35}
+
+.rounds-registry-summary{margin-bottom:16px}
+.rounds-registry-filters{grid-column:1/-1}
+.rounds-registry-filters summary{cursor:pointer;color:#125940;line-height:2}
+.rounds-registry-filters div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:12px;align-items:end;margin-top:8px}
