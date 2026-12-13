@@ -64,7 +64,7 @@ body .text-gradient,body .text-gradient-subtle{background:none;color:#123e30;-we
 .rounds-nav .rounds-menu :focus-visible{outline-offset:-2px}
 @media(max-width:1070px){.rounds-nav nav{display:none}.rounds-mobile-menu{display:block}}
 @media(max-width:780px){.rounds-inspection,.rounds-visit-layout{grid-template-columns:1fr}.rounds-evidence{position:static;grid-row:1}.rounds-viewer,.rounds-photo-wrap img{max-height:52vh}.rounds-page{padding:18px 14px}.rounds-score{padding:14px}.rounds-card{border-radius:12px}.rounds-map,.rounds-map-message{min-height:300px}.rounds-button{min-height:44px}}
-@media(max-width:540px){.rounds-nav{padding:0 10px;gap:8px}.rounds-nav-tools{gap:0}.rounds-nav-tools>button:first-child{display:none}.rounds-title{align-items:flex-start}.rounds-evidence-top{padding:9px 11px}}
+@media(max-width:540px){.rounds-nav{padding:0 10px;gap:8px}.rounds-nav-tools{gap:0}.rounds-title{align-items:flex-start}.rounds-evidence-top{padding:9px 11px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 
 .rounds-login{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:34px;min-height:100dvh;padding:clamp(14px,6vw,84px);max-width:1250px;margin:auto}
@@ -93,7 +93,7 @@ body .text-gradient,body .text-gradient-subtle{background:none;color:#123e30;-we
 .rounds-table-frame :is(th,td){padding:9px 10px;border-bottom:1px solid var(--rounds-border)}.rounds-table-frame th{color:var(--rounds-muted)}
 .rounds-table-frame a{color:var(--rounds-action);text-decoration:underline;text-underline-offset:2px}
 body table thead,.rounds-dashboard thead{background:#edf3eb}body table tbody tr{background:#fff}body table tbody tr:hover{background:#f4f8f0}
-body .rounds-nav-tools>button{background:#245345;color:#fff;box-shadow:none;border-color:#48735f}
+
 @media(max-width:680px){.rounds-overview{grid-template-columns:1fr 1fr}.rounds-dash-panels{grid-template-columns:1fr}.rounds-field-summary{align-items:flex-start}.rounds-chart{padding:13px}}
 
 
@@ -111,3 +111,18 @@ body :is(.text-red-400,.text-rose-400){color:#a42e35}
 .rounds-registry-filters{grid-column:1/-1}
 .rounds-registry-filters summary{cursor:pointer;color:#125940;line-height:2}
 .rounds-registry-filters div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:12px;align-items:end;margin-top:8px}
+
+.rounds-command-trigger{min-height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:6px 10px;background:#285344;color:white;border:1px solid #517065;border-radius:12px;white-space:nowrap;cursor:pointer}
+.rounds-command-trigger:hover{background:#386657}
+.rounds-command-trigger kbd{font:600 11px Inter,sans-serif;background:var(--rounds-soft);color:var(--rounds-forest);padding:2px 5px;border-radius:4px}
+.rounds-command-trigger:focus-visible,.rounds-nav a:focus-visible,.rounds-menu summary:focus-visible{outline-color:var(--rounds-amber)}
+.rounds-command{color:var(--rounds-ink);background:white;border:1px solid var(--rounds-border);border-radius:16px;width:min(530px,calc(100% - 32px));max-height:calc(100% - 48px);margin:24px auto auto;padding:0;box-shadow:0 16px 40px #103e313a}
+.rounds-command::backdrop{background:#0e2923a0}
+.rounds-command form{display:flex;align-items:center;gap:12px;padding:12px;border-bottom:1px solid var(--rounds-border)}
+.rounds-command form input{min-height:44px;flex:1;min-width:0;padding:6px}
+.rounds-command form button{min-width:44px;min-height:44px;padding:4px}
+.rounds-command-results{display:grid;padding:8px;max-height:min(440px,calc(100dvh - 144px));overflow:auto}
+.rounds-command-results button{display:flex;align-items:center;gap:10px;min-height:44px;color:var(--rounds-ink);text-align:left;padding:8px 12px;border-radius:9px;cursor:pointer}
+.rounds-command-results button:hover,.rounds-command-results button:focus-visible{background:var(--rounds-soft)}
+.rounds-command-results p{padding:12px;color:var(--rounds-muted)}
+@media(max-width:760px){.rounds-command-trigger span,.rounds-command-trigger kbd{display:none}}

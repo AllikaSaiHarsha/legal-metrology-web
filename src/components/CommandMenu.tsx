@@ -1,196 +1,80 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  Search,
-  LayoutDashboard,
-  ScanSearch,
-  ClipboardCheck,
-  Package,
-  AlertTriangle,
-  BarChart3,
-  Settings,
-  Users,
-  FileDown,
-  X,
-  Command,
-} from "lucide-react";
-import { motion, AnimatePresence } from "motion/react";
+import { AlertTriangle, BarChart3, ClipboardCheck, FileDown, LayoutDashboard, Map, Package, ScanSearch, Search, Settings, Users, X } from "lucide-react";
 
-interface ActionItem {
-  id: string;
-  name: string;
-  category: "Navigation" | "Actions";
-  icon: any;
-  href?: string;
-  badge?: string;
-  action?: () => void;
-}
+const actions = [
+  { label: "Dashboard", url: "/", icon: LayoutDashboard },
+  { label: "Scanner", url: "/scan", icon: ScanSearch },
+  { label: "Inspections", url: "/inspections", icon: ClipboardCheck },
+  { label: "Visits", url: "/visits", icon: Map },
+  { label: "Products", url: "/products", icon: Package },
+  { label: "Violations", url: "/violations", icon: AlertTriangle },
+  { label: "Reports", url: "/reports", icon: BarChart3 },
+  { label: "Settings and profile", url: "/settings", icon: Settings },
+  { label: "Team", url: "/team", icon: Users },
+  { label: "New Rule 6 label scan", url: "/scan", icon: ScanSearch },
+  { label: "Export compliance report", url: "/reports", icon: FileDown },
+];
 
-export function CommandMenu() {
-  const [open, setOpen] = useState(false);
+export function CommandMenu({ admin = false }: { admin?: boolean }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const input = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState("");
   const router = useRouter();
-
+  const toggle = useCallback(() => {
+    const view = dialog.current;
+    if (!view) return;
+    if (view.open) {
+      view.close();
+      return;
+    }
+    setSearch("");
+    view.showModal();
+    input.current?.focus();
+  }, []);
   useEffect(() => {
-    const down = (e: KeyboardEvent) => {
-      if ((e.key === "k" || e.key === "K") && (e.metaKey || e.ctrlKey)) {
-        e.preventDefault();
-        setOpen((prev) => !prev);
-      }
-      if (e.key === "Escape") {
-        setOpen(false);
+    const keydown = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault();
+        toggle();
       }
     };
+    window.addEventListener("keydown", keydown);
+    return () => window.removeEventListener("keydown", keydown);
+  }, [toggle]);
 
-    window.addEventListener("keydown", down);
-    return () => window.removeEventListener("keydown", down);
-  }, []);
+  const matches = actions.filter(item =>
+    (admin || item.url !== "/team") && item.label.toLowerCase().includes(search.trim().toLowerCase()));
+  function select(url: string) {
+    dialog.current?.close();
+    router.push(url);
+  }
 
-  const items: ActionItem[] = [
-    { id: "dash", name: "Overview Dashboard", category: "Navigation", icon: LayoutDashboard, href: "/" },
-    { id: "scan", name: "Live Vision Scanner", category: "Navigation", icon: ScanSearch, href: "/scan", badge: "FASTAPI" },
-    { id: "insp", name: "Inspections Registry", category: "Navigation", icon: ClipboardCheck, href: "/inspections" },
-    { id: "visits", name: "Visits", category: "Navigation", icon: ClipboardCheck, href: "/visits" },
-    { id: "prod", name: "Packaged Products", category: "Navigation", icon: Package, href: "/products" },
-    { id: "viol", name: "Violations Database", category: "Navigation", icon: AlertTriangle, href: "/violations" },
-    { id: "rep", name: "Statutory Reports & Certificates", category: "Navigation", icon: BarChart3, href: "/reports" },
-    { id: "sett", name: "System Settings", category: "Navigation", icon: Settings, href: "/settings" },
-    { id: "team", name: "Inspector Team & RBAC", category: "Navigation", icon: Users, href: "/team" },
-    {
-      id: "act-scan",
-      name: "New Rule 6 Label Scan",
-      category: "Actions",
-      icon: ScanSearch,
-      action: () => router.push("/scan"),
-    },
-    {
-      id: "act-report",
-      name: "Export Compliance Summary PDF",
-      category: "Actions",
-      icon: FileDown,
-      action: () => router.push("/reports"),
-    },
-  ];
-
-  const filtered = items.filter((item) =>
-    item.name.toLowerCase().includes(search.toLowerCase()) ||
-    item.category.toLowerCase().includes(search.toLowerCase())
-  );
-
-  const handleSelect = (item: ActionItem) => {
-    setOpen(false);
-    if (item.href) {
-      router.push(item.href);
-    } else if (item.action) {
-      item.action();
-    }
-  };
-
-  return (
-    <>
-      {/* Trigger pill */}
-      <button
-        onClick={() => setOpen(true)}
-        className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-900/60 border border-slate-700/60 hover:border-blue-500/40 text-slate-400 hover:text-slate-200 text-xs transition-all shadow-sm group"
-        title="Quick Search (Ctrl+K or ⌘K)"
-      >
-        <Search className="w-3.5 h-3.5 text-slate-500 group-hover:text-blue-400 transition-colors" />
-        <span className="hidden sm:inline">Search metrology...</span>
-        <kbd className="ml-1.5 font-mono text-[10px] bg-slate-800/80 border border-slate-700/80 px-1.5 py-0.5 rounded text-slate-400 font-semibold group-hover:text-slate-300">
-          ⌘K
-        </kbd>
-      </button>
-
-      <AnimatePresence>
-        {open && (
-          <div className="fixed inset-0 z-50 flex items-start justify-center pt-24 px-4">
-            {/* Backdrop */}
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setOpen(false)}
-              className="fixed inset-0 bg-black/75 backdrop-blur-md"
-            />
-
-            {/* Modal Dialog */}
-            <motion.div
-              initial={{ opacity: 0, scale: 0.96, y: -10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: -10 }}
-              transition={{ duration: 0.2 }}
-              className="relative w-full max-w-xl rounded-2xl bg-slate-900 border border-slate-700/70 shadow-2xl shadow-black/80 overflow-hidden z-10"
-            >
-              {/* Search input header */}
-              <div className="flex items-center gap-3 px-4 py-3.5 border-b border-slate-800">
-                <Search className="w-5 h-5 text-blue-400" />
-                <input
-                  autoFocus
-                  type="text"
-                  placeholder="Type a command or search..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className="flex-1 bg-transparent text-sm text-slate-100 placeholder:text-slate-500 outline-none"
-                />
-                <button
-                  onClick={() => setOpen(false)}
-                  className="p-1 rounded-lg text-slate-500 hover:text-slate-300 hover:bg-slate-800"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              {/* Items List */}
-              <div className="max-h-80 overflow-y-auto p-2 space-y-1">
-                {filtered.length === 0 ? (
-                  <div className="py-8 text-center text-xs text-slate-500">
-                    No results found for &ldquo;{search}&rdquo;
-                  </div>
-                ) : (
-                  filtered.map((item) => {
-                    const Icon = item.icon;
-                    return (
-                      <button
-                        key={item.id}
-                        onClick={() => handleSelect(item)}
-                        className="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl hover:bg-blue-600/15 hover:text-blue-300 text-slate-300 text-sm transition-colors text-left group"
-                      >
-                        <div className="flex items-center gap-3">
-                          <div className="p-1.5 rounded-lg bg-slate-800/80 border border-slate-700/60 text-slate-400 group-hover:text-blue-400 group-hover:border-blue-500/30 transition-colors">
-                            <Icon className="w-4 h-4" />
-                          </div>
-                          <div>
-                            <p className="font-medium">{item.name}</p>
-                            <span className="text-[10px] text-slate-500 uppercase tracking-wider">
-                              {item.category}
-                            </span>
-                          </div>
-                        </div>
-
-                        {item.badge && (
-                          <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-blue-500/15 text-blue-400 border border-blue-500/30">
-                            {item.badge}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })
-                )}
-              </div>
-
-              {/* Modal footer */}
-              <div className="px-4 py-2 border-t border-slate-800 bg-slate-950/60 flex items-center justify-between text-[11px] text-slate-500 font-mono">
-                <span>Navigate with click or Enter</span>
-                <span>ESC to close</span>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
-    </>
-  );
+  return <>
+    <button type="button" className="rounds-command-trigger" onClick={toggle}
+      title="Search pages (Ctrl+K or ⌘K)" aria-label="Search pages" aria-keyshortcuts="Control+K Meta+K">
+      <Search size={17} aria-hidden="true"/><span>Search pages</span><kbd>Ctrl K</kbd>
+    </button>
+    <dialog className="rounds-command" ref={dialog} aria-label="Search pages"
+      onClick={event => { if (event.target === event.currentTarget) dialog.current?.close(); }}>
+      <div>
+        <form onSubmit={event => { event.preventDefault(); if (matches[0]) select(matches[0].url); }}>
+          <Search size={19} aria-hidden="true"/>
+          <input ref={input} type="search" aria-label="Search for a page" placeholder="Find a page or action"
+            value={search} onChange={event => setSearch(event.target.value)}/>
+          <button type="button" className="rounds-button" aria-label="Close search" onClick={() => dialog.current?.close()}><X size={18}/></button>
+        </form>
+        <div className="rounds-command-results">
+          {matches.map(({ label, url, icon: Icon }) => <button type="button" key={label} onClick={() => select(url)}>
+            <Icon size={17} aria-hidden="true"/>{label}
+          </button>)}
+          {!matches.length && <p role="status">No pages match your search.</p>}
+        </div>
+      </div>
+    </dialog>
+  </>;
 }
 
 export default CommandMenu;
