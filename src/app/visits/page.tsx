@@ -23,9 +23,13 @@ function RouteMap({stops, active, choose}: {stops:Route["stops"]; active?:string
   if (!ready || !style || !host.current) return;
   let view: maplibregl.Map;
   try {
+   maplibregl.setWorkerUrl("/maplibre/maplibre-gl-worker.mjs");
    view = new maplibregl.Map({ container:host.current, style, center:[locations[0].longitude!, locations[0].latitude!], zoom:12 });
    map.current = view;
-  } catch { return; }
+  } catch {
+   setFailed(true);
+   return;
+  }
   const fail = () => setFailed(true);
   view.on("error", fail);
   const pins = locations.map(stop => {
@@ -41,7 +45,7 @@ function RouteMap({stops, active, choose}: {stops:Route["stops"]; active?:string
    locations.forEach(stop => bounds.extend([stop.longitude!,stop.latitude!]));
    view.fitBounds(bounds,{padding:64,duration:0,maxZoom:15});
   }
-  return () => { pins.forEach(pin => pin.remove()); view.remove(); map.current = null; };
+  return () => { view.off("error", fail); pins.forEach(pin => pin.remove()); view.remove(); map.current = null; };
   // Rebuild pins only when the saved stops change.
   // eslint-disable-next-line react-hooks/exhaustive-deps
  },[stops,ready,style]);

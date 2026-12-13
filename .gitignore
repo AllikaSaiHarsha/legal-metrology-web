@@ -29,3 +29,5 @@ CLAUDE.md
 /test-results/
 
 /playwright-report/
+
+/public/maplibre/
