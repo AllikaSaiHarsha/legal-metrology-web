@@ -22,6 +22,7 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
     "node_modules/**",
+    "public/maplibre/**", // Bundled vendor modules copied by the prebuild script.
   ]),
 ]);
 

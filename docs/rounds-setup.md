@@ -4,7 +4,7 @@ Start PostgreSQL and private MinIO with `docker compose -f compose.rounds.yml up
 
 Run `npm ci`, `npx prisma migrate deploy` and `npm run dev`. The local account helper accepts `ROUNDS_SETUP_EMAIL` and `ROUNDS_SETUP_PASSWORD` via environment variables. Run `node --env-file=.env scripts/rounds-user.mjs` against the Compose database. No default officer credentials are shipped.
 
-Run the FastAPI API and `python -m app.worker` in the backend checkout. The app and web use the same Next.js origin. Configure `NEXT_PUBLIC_ROUNDS_MAP_STYLE` with a licensed MapLibre style. Stops remain usable as an ordered list independently of its tiles.
+For immediate analysis with minimal idle database traffic, set `ROUNDS_EMBEDDED_WORKER=1` on FastAPI and `ROUNDS_WORKER_WAKE=1` on web. Run only FastAPI in the backend checkout. See [Northflank setup](northflank.md) for private networking, an empty PostgreSQL database and the recovery interval. The app and web use the same Next.js origin. Configure `NEXT_PUBLIC_ROUNDS_MAP_STYLE` with a licensed MapLibre style. Stops remain usable as an ordered list independently of its tiles.
 
 For an isolated demo instance, use its own database and bucket, set `ROUNDS_DEMO_MODE=1`, configure `ROUNDS_DEMO_EMAIL` and `NEXT_PUBLIC_ROUNDS_DEMO=1`, and create the demo inspector in that instance. The application rejects a demo identity outside the demo team. Configure the mobile demo flag only for that instance.
 

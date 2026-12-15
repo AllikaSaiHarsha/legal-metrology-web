@@ -9,6 +9,21 @@ on:
 jobs:
   lint-and-typecheck:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: roundstest
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: rounds_worker_test
+          TZ: Asia/Kolkata
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U roundstest -d rounds_worker_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://roundstest:ci-only@127.0.0.1:5432/rounds_worker_test
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -27,9 +42,31 @@ jobs:
 
       - name: Run TypeScript typecheck
         run: npx tsc --noEmit
-      - name: Test inspection contracts
+      - name: Migrate disposable test database
+        run: npx prisma migrate deploy
+      - name: Test inspection contracts and queue leases
         run: npx vitest run
+        env:
+          ROUNDS_QUEUE_TEST: '1'
       - name: Build Next.js
         run: npm run build
         env:
           NEXTAUTH_SECRET: ci-test-secret-not-for-production
+
+  container-check:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/codex/rounds-redesign'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the sandbox image locally on the runner
+        run: docker build -t rounds-web:check .
+      - name: Verify container startup without publishing an image
+        run: |
+          docker run -d --name rounds-check -p 127.0.0.1:3000:3000 \
+            -e NEXTAUTH_SECRET=local-ci-only -e NEXTAUTH_URL=http://127.0.0.1:3000 rounds-web:check
+          trap 'docker logs rounds-check; docker stop rounds-check' EXIT
+          curl --silent --show-error --fail --retry 12 --retry-delay 2 --retry-connrefused \
+            http://127.0.0.1:3000/login -o /dev/null
+          docker exec rounds-check node_modules/.bin/prisma --version
+          docker exec rounds-check node --check scripts/rounds-first-admin.mjs
