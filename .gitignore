@@ -31,3 +31,4 @@ CLAUDE.md
 /playwright-report/
 
 /public/maplibre/
+/northflank-*.env

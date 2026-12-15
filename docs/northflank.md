@@ -1,5 +1,7 @@
 # LegalMetrics Rounds on Northflank
 
+For a **new production workspace with no data import**, use the [production configuration and cost sheet](northflank-production.md). The following is a separate test-only setup.
+
 Use a new **Sandbox** project named `legalmetrics-test` for testing. Keep the current database, bucket, app URLs and draft PRs intact. This setup starts with empty PostgreSQL. It copies nothing from Neon. Creating a combined service starts a build and can deploy it, so follow the cloud steps only when ready to run a separate test environment.
 
 [Sandbox pricing](https://northflank.com/pricing) includes two services, two jobs and one database subject to the resource allowance. Check the account and the cost summary before creating resources. Stay in Sandbox and stop if payment for usage, extra storage or an upgrade is required. Northflank [requires a valid payment method for verification](https://northflank.com/docs/v1/application/billing/pricing-on-northflank), including on Sandbox. Gemini and evidence storage have separate quotas.

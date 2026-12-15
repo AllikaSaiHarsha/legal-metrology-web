@@ -12,6 +12,7 @@ public/maplibre/**
 !scripts/
 !scripts/rounds-map-worker.mjs
 !scripts/rounds-first-admin.mjs
+!scripts/rounds-production.mjs
 !tsconfig.json
 !postcss.config.mjs
 !next.config.ts

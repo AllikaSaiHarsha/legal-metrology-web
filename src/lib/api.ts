@@ -27,13 +27,15 @@ export interface AnalysisResult {
   panelIndex?: number;
 }
 
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL || "https://legal-metrology-backend-dhto.onrender.com/api/v1";
+// Only the former local scanner uses direct vision requests. Rounds commits
+// signed evidence through the authenticated web API and wakes a private worker.
+const API_BASE_URL = process.env.NODE_ENV === "development" ? "http://127.0.0.1:8000/api/v1" : "";
 
 /**
  * Upload and analyze a product package image using the Python FastAPI OCR & Rule Engine.
  */
 export async function analyzePackageImage(imageFile: File, packageHeightCm?: number): Promise<AnalysisResult> {
+  if (!API_BASE_URL) throw new Error("Use the Rounds scanner for authenticated uploads.");
   const formData = new FormData();
   formData.append("file", imageFile);
   if (packageHeightCm) {
@@ -66,6 +68,10 @@ export async function analyzePackageImage(imageFile: File, packageHeightCm?: num
  */
 export async function checkBackendHealth(): Promise<boolean> {
   try {
+    if (!API_BASE_URL) {
+      const health = await fetch("/api/v2/vision-health", { cache: "no-store", signal: AbortSignal.timeout(8000) });
+      return health.ok && (await health.json()).available === true;
+    }
     const rootUrl = API_BASE_URL.replace(/\/api\/v1\/?$/, "");
     const response = await fetch(`${rootUrl}/openapi.json`, {
       method: "GET",

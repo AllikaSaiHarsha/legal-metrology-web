@@ -42,6 +42,8 @@ jobs:
 
       - name: Run TypeScript typecheck
         run: npx tsc --noEmit
+      - name: Check production settings with synthetic values
+        run: node --test tests/production-config.test.mjs
       - name: Migrate disposable test database
         run: npx prisma migrate deploy
       - name: Test inspection contracts and queue leases
@@ -70,3 +72,25 @@ jobs:
             http://127.0.0.1:3000/login -o /dev/null
           docker exec rounds-check node_modules/.bin/prisma --version
           docker exec rounds-check node --check scripts/rounds-first-admin.mjs
+      - name: Verify production initialization against a disposable private database
+        run: |
+          docker network create --internal rounds-private
+          docker run -d --network rounds-private --name db \
+            -e POSTGRES_DB=rounds -e POSTGRES_PASSWORD=ci-only postgres:16-alpine
+          trap 'docker stop db' EXIT
+          for i in {1..30}; do
+            if docker exec db pg_isready -h 127.0.0.1 -U postgres -d rounds; then break; fi
+            sleep 1
+          done
+          run_setup() {
+            docker run --rm --network rounds-private \
+              -e ROUNDS_ENV=production -e ROUNDS_SETUP_DB_HOST=db -e ROUNDS_SETUP_DB_NAME=rounds \
+              -e DATABASE_URL=postgresql://postgres:ci-only@db:5432/rounds \
+              -e ROUNDS_SETUP_EMAIL=ci@example.invalid -e ROUNDS_SETUP_PASSWORD=fixture-only-never-real \
+              rounds-web:check node "$@"
+          }
+          run_setup scripts/rounds-production.mjs init-empty
+          if run_setup scripts/rounds-production.mjs init-empty; then exit 1; fi
+          run_setup scripts/rounds-first-admin.mjs
+          if run_setup scripts/rounds-first-admin.mjs; then exit 1; fi
+          test "$(docker exec db psql -U postgres -d rounds -Atc 'SELECT COUNT(*) FROM "User"')" = "1"

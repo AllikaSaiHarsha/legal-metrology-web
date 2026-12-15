@@ -17,9 +17,9 @@ ENV NODE_ENV=production PORT=3000
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/package.json ./
 COPY --from=build /app/prisma ./prisma
-COPY --from=build /app/scripts/rounds-first-admin.mjs ./scripts/
+COPY --from=build /app/scripts/rounds-first-admin.mjs /app/scripts/rounds-production.mjs ./scripts/
 COPY --from=build /app/public ./public
 COPY --from=build --chown=node:node /app/.next ./.next
 USER node
 EXPOSE 3000
-CMD ["node", "node_modules/next/dist/bin/next", "start", "--hostname", "0.0.0.0"]
+CMD ["sh", "-c", "node scripts/rounds-production.mjs start && exec node node_modules/next/dist/bin/next start --hostname 0.0.0.0"]

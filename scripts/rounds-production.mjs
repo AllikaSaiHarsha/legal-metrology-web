@@ -1,0 +1,68 @@
+import { pathToFileURL } from "node:url";
+import { spawnSync } from "node:child_process";
+
+function check(valid, key) {
+  if (!valid) throw new Error("Check production " + key + ". No credentials have been logged.");
+}
+
+export function validateDatabase(env) {
+  const db = URL.canParse(env.DATABASE_URL) && new URL(env.DATABASE_URL);
+  check(db && ["postgres:", "postgresql:"].includes(db.protocol) &&
+    db.hostname && db.username && db.password && !/(^|\.)(neon\.tech|onrender\.com|localhost)\.?$/i.test(db.hostname)
+    && !/^(?:\[|127\.|0\.0\.0\.0)/.test(db.hostname)
+    && !db.searchParams.has("host") && (!db.searchParams.has("schema") || db.searchParams.get("schema") === "public")
+    && db.hostname === env.ROUNDS_SETUP_DB_HOST && env.ROUNDS_SETUP_DB_NAME
+    && db.pathname === "/" + env.ROUNDS_SETUP_DB_NAME, "PostgreSQL target");
+}
+
+export function validateWeb(env) {
+  validateDatabase(env);
+  for (const key of ["NEXTAUTH_URL", "S3_ENDPOINT"]) {
+    const v = env[key];
+    const url = URL.canParse(v) && new URL(v);
+    check(url && url.protocol === "https:" && url.origin === v.replace(/\/$/, "")
+      && !/(^|\.)(localhost|onrender\.com|neon\.tech|invalid|example\.com)$/.test(url.hostname)
+      && !/^(?:\[|127\.|0\.0\.0\.0)/.test(url.hostname), key);
+  }
+  for (const key of ["NEXTAUTH_SECRET", "ROUNDS_SERVICE_TOKEN"]) {
+    check(env[key]?.length >= 32 && !/[<>\s]/.test(env[key]), key);
+  }
+  check(env.NEXTAUTH_SECRET !== env.ROUNDS_SERVICE_TOKEN, "independent secrets");
+  for (const key of ["S3_BUCKET", "S3_REGION", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"]) {
+    check(env[key] && !/[<>\s]/.test(env[key]), key);
+  }
+  check(env.ROUNDS_WORKER_WAKE === "1" && env.ROUNDS_VISION_ORIGIN === "http://vision:7860", "vision service");
+  check(env.ROUNDS_DEMO_MODE === "0" && env.NEXT_PUBLIC_ROUNDS_DEMO !== "1", "demo mode");
+  check(!env.ROUNDS_SETUP_PASSWORD && !env.ROUNDS_SETUP_EMAIL, "setup secrets must be job-only");
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const action = process.argv[2];
+  if (action === "start" && process.env.ROUNDS_ENV !== "production") process.exit(0);
+  check(process.env.ROUNDS_ENV === "production", "ROUNDS_ENV");
+  if (action === "start" || action === "check") {
+    validateWeb(process.env);
+    console.log("Production web settings validated.");
+  } else if (action === "init-empty") {
+    validateDatabase(process.env);
+    const { PrismaClient } = await import("@prisma/client");
+    const prisma = new PrismaClient();
+    try {
+      const [target] = await prisma.$queryRaw`
+        SELECT current_database() AS name,
+          EXISTS (SELECT FROM information_schema.tables WHERE table_schema = 'public') AS occupied`;
+      check(target.name === process.env.ROUNDS_SETUP_DB_NAME && !target.occupied, "empty database");
+    } catch {
+      throw new Error("Cannot confirm a new, empty database. Initialization stopped.");
+    } finally {
+      await prisma.$disconnect();
+    }
+    const result = spawnSync(process.execPath, ["node_modules/prisma/build/index.js", "migrate", "deploy"], {
+      stdio: "pipe", timeout: 120000,
+    });
+    check(result.status === 0, "migration status before attempting another initialization");
+    console.log("Initialized the empty database. Check migration status before creating an administrator.");
+  } else {
+    throw new Error("Expected check, start or init-empty.");
+  }
+}
