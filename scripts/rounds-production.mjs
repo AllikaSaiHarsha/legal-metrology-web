@@ -18,9 +18,8 @@ export function validateDatabase(env) {
 function privateService(value, key) {
   const url = URL.canParse(value) && new URL(value);
   const internal = url && /^[a-z][a-z0-9-]*(?:\.internal|\.svc\.cluster\.local)?$/.test(url.hostname);
-  const tailnet = url && url.protocol === "https:" && /^[a-z0-9-]+\.[a-z0-9-]+\.ts\.net$/.test(url.hostname);
   check(url && /^https?:\/\/[a-z0-9.-]+(?::\d+)?\/?$/i.test(value) &&
-    url.hostname !== "localhost" && url.port !== "0" && (internal || tailnet), key);
+    url.hostname !== "localhost" && url.port !== "0" && internal, key);
 }
 
 export function validateWeb(env) {

@@ -28,4 +28,4 @@ else
   docker compose up -d --no-build web vision gateway
 fi
 curl -fsS --retry 20 --retry-delay 2 --retry-all-errors "http://127.0.0.1:${ROUNDS_GATEWAY_PORT:-8180}/login" -o /dev/null
-echo "Private gateway is ready. Enable Tailscale Serve separately."
+echo "Local gateway is ready. Use public-https.sh for HTTPS on a fresh host."

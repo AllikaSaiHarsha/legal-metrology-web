@@ -1,0 +1,17 @@
+# HTTP is only for ACME validation and navigation to the HTTPS sign-in page.
+server {
+    listen 80;
+    server_name __HOST__;
+    access_log off;
+    error_log /dev/stderr crit;
+    server_tokens off;
+    if ($host != "__HOST__") { return 404; }
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/rounds-acme;
+        try_files $uri =404;
+    }
+    location / {
+        if ($request_method !~ ^(GET|HEAD)$) { return 403; }
+        return 308 https://__HOST__$uri;
+    }
+}

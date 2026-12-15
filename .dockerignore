@@ -2,12 +2,15 @@
 !package.json
 !package-lock.json
 !prisma/
-!prisma/**
+!prisma/schema.prisma
+!prisma/migrations/
+!prisma/migrations/**
 !src/
 !src/**
 !public/
 !public/**
 public/uploads/**
+public/docs/**
 public/maplibre/**
 !scripts/
 !scripts/rounds-map-worker.mjs
