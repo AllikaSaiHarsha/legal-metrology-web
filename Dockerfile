@@ -12,7 +12,7 @@ ARG NEXT_PUBLIC_ROUNDS_MAP_STYLE
 RUN npm run build
 
 FROM base AS runtime
-ENV NODE_ENV=production PORT=3000
+ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000
 # Keep the pinned Prisma CLI for the separate, manually invoked migration job.
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/package.json ./
@@ -22,4 +22,4 @@ COPY --from=build /app/public ./public
 COPY --from=build --chown=node:node /app/.next ./.next
 USER node
 EXPOSE 3000
-CMD ["sh", "-c", "node scripts/rounds-production.mjs start && exec node node_modules/next/dist/bin/next start --hostname 0.0.0.0"]
+CMD ["sh", "-c", "node scripts/rounds-production.mjs start && exec node node_modules/next/dist/bin/next start --hostname \"$HOST\" --port \"$PORT\""]

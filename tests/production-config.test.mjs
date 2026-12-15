@@ -25,3 +25,13 @@ test("fails closed on wrong database, missing settings, exposed secrets or demo"
     assert.throws(() => validateWeb({...config, ...change}));
   }
 });
+
+test("private worker and internal storage targets are configurable", () => {
+  validateWeb({...config, ROUNDS_VISION_ORIGIN:"http://processor:8150/", S3_INTERNAL_ENDPOINT:"http://photos.internal:9000"});
+  validateWeb({...config, ROUNDS_VISION_ORIGIN:"https://processor.forest.ts.net"});
+  for (const invalid of ["", "http://localhost:3000", "http://worker:0", "http://worker/redirect",
+    "https://user:pass@worker", "http://api.internal?key=test", "https://worker.invalid", "http://old.onrender.com"]) {
+    assert.throws(() => validateWeb({...config, ROUNDS_VISION_ORIGIN:invalid}));
+    if (invalid) assert.throws(() => validateWeb({...config, S3_INTERNAL_ENDPOINT:invalid}));
+  }
+});

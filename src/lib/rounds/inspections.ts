@@ -265,7 +265,7 @@ export async function assessOnBackend(panels: unknown, applicability: unknown, r
   if (!origin || !token) throw new HttpError(503, "The analysis service is unavailable");
   const response = await fetch(origin.replace(/\/$/, "") + "/api/v1/assessment", { method: "POST",
     headers: { "Content-Type": "application/json", "X-Rounds-Service": token },
-    body: JSON.stringify({ panels, applicability, reviews }), signal: AbortSignal.timeout(12000) }).catch(() => null);
+    body: JSON.stringify({ panels, applicability, reviews }), redirect: "error", signal: AbortSignal.timeout(12000) }).catch(() => null);
   if (!response?.ok) throw new HttpError(503, "The assessment could not be refreshed. Try again.");
   return response.json();
 }

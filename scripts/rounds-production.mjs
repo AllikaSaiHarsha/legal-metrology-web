@@ -15,6 +15,14 @@ export function validateDatabase(env) {
     && db.pathname === "/" + env.ROUNDS_SETUP_DB_NAME, "PostgreSQL target");
 }
 
+function privateService(value, key) {
+  const url = URL.canParse(value) && new URL(value);
+  const internal = url && /^[a-z][a-z0-9-]*(?:\.internal|\.svc\.cluster\.local)?$/.test(url.hostname);
+  const tailnet = url && url.protocol === "https:" && /^[a-z0-9-]+\.[a-z0-9-]+\.ts\.net$/.test(url.hostname);
+  check(url && /^https?:\/\/[a-z0-9.-]+(?::\d+)?\/?$/i.test(value) &&
+    url.hostname !== "localhost" && url.port !== "0" && (internal || tailnet), key);
+}
+
 export function validateWeb(env) {
   validateDatabase(env);
   for (const key of ["NEXTAUTH_URL", "S3_ENDPOINT"]) {
@@ -31,7 +39,9 @@ export function validateWeb(env) {
   for (const key of ["S3_BUCKET", "S3_REGION", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"]) {
     check(env[key] && !/[<>\s]/.test(env[key]), key);
   }
-  check(env.ROUNDS_WORKER_WAKE === "1" && env.ROUNDS_VISION_ORIGIN === "http://vision:7860", "vision service");
+  check(env.ROUNDS_WORKER_WAKE === "1", "worker wake notifications");
+  privateService(env.ROUNDS_VISION_ORIGIN, "vision service");
+  if (env.S3_INTERNAL_ENDPOINT) privateService(env.S3_INTERNAL_ENDPOINT, "internal evidence endpoint");
   check(env.ROUNDS_DEMO_MODE === "0" && env.NEXT_PUBLIC_ROUNDS_DEMO !== "1", "demo mode");
   check(!env.ROUNDS_SETUP_PASSWORD && !env.ROUNDS_SETUP_EMAIL, "setup secrets must be job-only");
 }

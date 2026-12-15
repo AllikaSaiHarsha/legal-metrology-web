@@ -27,22 +27,20 @@ export interface AnalysisResult {
   panelIndex?: number;
 }
 
-// Only the former local scanner uses direct vision requests. Rounds commits
-// signed evidence through the authenticated web API and wakes a private worker.
-const API_BASE_URL = process.env.NODE_ENV === "development" ? "http://127.0.0.1:8000/api/v1" : "";
-
+// Legacy callers use an authenticated same-origin route in development.
+// Production scans always use the durable v2 inspection flow.
 /**
  * Upload and analyze a product package image using the Python FastAPI OCR & Rule Engine.
  */
 export async function analyzePackageImage(imageFile: File, packageHeightCm?: number): Promise<AnalysisResult> {
-  if (!API_BASE_URL) throw new Error("Use the Rounds scanner for authenticated uploads.");
+  if (process.env.NODE_ENV !== "development") throw new Error("Use the Rounds scanner for authenticated uploads.");
   const formData = new FormData();
   formData.append("file", imageFile);
   if (packageHeightCm) {
     formData.append("package_height_cm", packageHeightCm.toString());
   }
 
-  const response = await fetch(`${API_BASE_URL}/analyze`, {
+  const response = await fetch("/api/v2/dev-analyze", {
     method: "POST",
     body: formData,
   });
@@ -68,16 +66,8 @@ export async function analyzePackageImage(imageFile: File, packageHeightCm?: num
  */
 export async function checkBackendHealth(): Promise<boolean> {
   try {
-    if (!API_BASE_URL) {
-      const health = await fetch("/api/v2/vision-health", { cache: "no-store", signal: AbortSignal.timeout(8000) });
-      return health.ok && (await health.json()).available === true;
-    }
-    const rootUrl = API_BASE_URL.replace(/\/api\/v1\/?$/, "");
-    const response = await fetch(`${rootUrl}/openapi.json`, {
-      method: "GET",
-      signal: AbortSignal.timeout(8000),
-    });
-    return response.ok;
+    const health = await fetch("/api/v2/vision-health", { cache: "no-store", signal: AbortSignal.timeout(8000) });
+    return health.ok && (await health.json()).available === true;
   } catch {
     return false;
   }

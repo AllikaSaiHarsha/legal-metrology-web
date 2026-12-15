@@ -94,3 +94,14 @@ jobs:
           run_setup scripts/rounds-first-admin.mjs
           if run_setup scripts/rounds-first-admin.mjs; then exit 1; fi
           test "$(docker exec db psql -U postgres -d rounds -Atc 'SELECT COUNT(*) FROM "User"')" = "1"
+      - name: Exercise the private gateway with synthetic evidence and no external inference
+        working-directory: deploy/oracle
+        env:
+          ROUNDS_SETUP_EMAIL: smoke@example.invalid
+          ROUNDS_SETUP_PASSWORD: synthetic-ci-test-only
+        run: |
+          docker tag rounds-web:check legalmetrics-web:private
+          python3 configure.py --ci
+          trap 'docker compose logs --tail 20 gateway storage; docker compose down' EXIT
+          bash first-start.sh
+          node smoke.mjs

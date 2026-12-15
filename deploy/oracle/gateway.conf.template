@@ -1,0 +1,29 @@
+# Tailscale Serve terminates TLS. Never log presigned URLs or session credentials.
+limit_req_zone $binary_remote_addr zone=signins:1m rate=30r/m;
+server {
+    listen 8080;
+    server_tokens off;
+    access_log off;
+    error_log /dev/stderr crit;
+    client_max_body_size 17m;
+    proxy_set_header Host ${ROUNDS_TLS_HOST};
+    proxy_set_header X-Forwarded-Host ${ROUNDS_TLS_HOST};
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-Port 443;
+    proxy_set_header X-Rounds-Service "";
+    proxy_read_timeout 120s;
+    proxy_http_version 1.1;
+    location ~ "^/rounds-evidence/evidence/[a-fA-F0-9-]{36}/[a-fA-F0-9-]{36}$" {
+        if ($request_method != PUT) { return 405; }
+        if ($args !~* "(^|&)X-Amz-Signature=[0-9a-f]{64}(&|$)") { return 403; }
+        proxy_pass http://storage:8333;
+    }
+    location /rounds-evidence/ { return 404; }
+    location /api/v2/jobs/ { return 404; }
+    location ~ ^/api/(auth/callback/credentials|v2/auth/mobile/login)/?$ {
+        limit_req zone=signins burst=10 nodelay;
+        limit_req_status 429;
+        proxy_pass http://web:3000;
+    }
+    location / { proxy_pass http://web:3000; }
+}

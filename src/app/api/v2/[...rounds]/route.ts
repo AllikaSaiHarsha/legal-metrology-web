@@ -57,6 +57,22 @@ async function handle(request: Request, context: RouteContext) {
     const user = await actor(request);
     if (path === "me" && verb === "GET") return json(user);
     if (path === "team" && verb === "GET") return json(await teamActivity(user));
+    if (path === "dev-analyze" && verb === "POST" && process.env.NODE_ENV === "development") {
+      const origin = process.env.ROUNDS_VISION_ORIGIN?.replace(/\/$/, "");
+      const token = process.env.ROUNDS_SERVICE_TOKEN;
+      if (!origin || !token) throw new HttpError(503, "Analysis service is not configured.");
+      const form = await request.formData();
+      const photo = form.get("file");
+      if (!(photo instanceof File) || !photo.size || photo.size > 16 * 1024 * 1024) {
+        throw new HttpError(400, "Choose a package photo up to 16 MB.");
+      }
+      const remote = await fetch(origin + "/api/v1/analyze", {
+        method: "POST", body: form, headers: { "X-Rounds-Service": token },
+        signal: AbortSignal.timeout(65000), redirect: "error", cache: "no-store",
+      });
+      if (!remote.ok) throw new HttpError(remote.status, "Analysis unavailable.");
+      return json(await remote.json());
+    }
     if (path === "vision-health" && verb === "GET") {
       const origin=process.env.ROUNDS_VISION_ORIGIN;
       const remote=origin?await fetch(origin.replace(/\/$/,"")+"/api/v1/health",{cache:"no-store",signal:AbortSignal.timeout(3500)}).catch(()=>null):null;
