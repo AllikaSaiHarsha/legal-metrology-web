@@ -71,3 +71,20 @@ describe("private Supabase evidence", () => {
     expect((transport.mock.calls[0][0] as Request).method).toBe("HEAD");
   });
 });
+
+describe("separate browser origin", () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
+  it("allows only the configured Vercel origin and still requires a signed upload grant", async () => {
+    const { OPTIONS, PUT } = await import("../src/app/api/v2/evidence-upload/[panel]/route");
+    const origin = "https://rounds-fixture.vercel.app";
+    vi.stubEnv("ROUNDS_BROWSER_ORIGIN", origin);
+    const url = "https://rounds-fixture.onrender.com/api/v2/evidence-upload/" + panel.id;
+    const preflight = (value: string) => OPTIONS(new Request(url, {method:"OPTIONS",headers:{Origin:value}}));
+    expect(preflight(origin).headers.get("Access-Control-Allow-Origin")).toBe(origin);
+    expect(preflight(origin+".example.org").status).toBe(403);
+    const response = await PUT(new Request(url, {method:"PUT",headers:{Origin:origin}}),
+      {params:Promise.resolve({panel:panel.id})});
+    expect(response.status).toBe(403);
+    expect(response.headers.has("Access-Control-Allow-Credentials")).toBe(false);
+  });
+});

@@ -71,3 +71,7 @@ To roll back, suspend incoming work, preserve the database and bucket, and resto
 ## Automated verification
 
 `node --test tests/production-config.test.mjs` checks configuration. `npx vitest run` includes mocked evidence transfers. The redesign branch's Web CI runs the queue tests on a disposable PostgreSQL database and starts the combined image with a 512 MB limit in an isolated network. It tests sign-in before and after restart. It never connects to real Supabase, Gemini or Render services.
+
+## Optional Vercel Hobby web UI
+
+Deploy the same Next.js checkout on a personal Hobby project with `ROUNDS_API_ORIGIN` set to the Render HTTPS origin at build time. Give that project the matching `NEXTAUTH_SECRET` for the dashboard session guard, and its own Vercel origin as `NEXTAUTH_URL`. Only the Render service needs database, storage, Gemini and worker credentials. Do not set `ROUNDS_API_ORIGIN` on Render. Set `ROUNDS_BROWSER_ORIGIN` there to the exact public Vercel origin so browser uploads can reach the signed upload endpoint directly. Keep API rewrites uncached. An idle Render instance can delay sign-in and sync even when the UI loads quickly.

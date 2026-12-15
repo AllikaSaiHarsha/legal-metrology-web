@@ -24,6 +24,12 @@ def run():
                S3_ENDPOINT="https://" + web["SUPABASE_PROJECT_REF"] + ".storage.supabase.co/storage/v1/s3",
                ROUNDS_SETUP_DB_NAME="postgres", ROUNDS_SETUP_DB_HOST=urlsplit(web["DATABASE_URL"]).hostname or "",
                ROUNDS_VISION_ORIGIN="http://127.0.0.1:7860", ROUNDS_WORKER_WAKE="1")
+    client = os.environ.get("ROUNDS_BROWSER_ORIGIN")
+    if client:
+        url = urlsplit(client)
+        if not (url.hostname and url.hostname.endswith(".vercel.app") and client == "https://" + url.hostname):
+            raise ValueError("Invalid Vercel browser origin")
+        web["ROUNDS_BROWSER_ORIGIN"] = client
     vision = dict(shared, PYTHONDONTWRITEBYTECODE="1", GEMINI_API_KEY=os.environ["GEMINI_API_KEY"],
                   ROUNDS_WEB_ORIGIN=f"http://127.0.0.1:{port}", ROUNDS_EMBEDDED_WORKER="1",
                   ROUNDS_LEGACY_ANALYZE="0", ROUNDS_MAX_IMAGE_PIXELS="16000000",
