@@ -142,7 +142,8 @@ export async function commitInspection(user: Actor, id: string) {
     await tx.uploadPart.updateMany({ where: { sessionId: session.id }, data: { verified: true } });
     await tx.inspectionPanel.updateMany({ where: { inspectionId: id }, data: { state: "queued" } });
     const receipt = await tx.syncReceipt.create({ data: { sessionId: session.id } });
-    await tx.analysisJob.create({ data: { inspectionId: id, generation: 0, panelIds: row.panels.map(p => p.id) } });
+    // Prisma DateTime values use UTC even when PostgreSQL's session time zone is local.
+    await tx.analysisJob.create({ data: { inspectionId: id, generation: 0, runAfter: new Date(), panelIds: row.panels.map(p => p.id) } });
     await tx.inspection.update({ where: { id }, data: { status: "in-progress", analysisState: "queued" } });
     return receipt;
   });
@@ -168,7 +169,7 @@ export async function retryInspection(user: Actor, id: string, panelIds: unknown
     const open = await tx.analysisJob.findFirst({ where: { inspectionId: id, state: { in: ["queued", "running"] } } });
     if (open) return { id: open.id };
     const latest = await tx.analysisJob.aggregate({ where: { inspectionId: id }, _max: { generation: true } });
-    const job = await tx.analysisJob.create({ data: { inspectionId: id, generation: (latest._max.generation ?? 0) + 1, panelIds } });
+    const job = await tx.analysisJob.create({ data: { inspectionId: id, generation: (latest._max.generation ?? 0) + 1, runAfter: new Date(), panelIds } });
     await tx.inspectionPanel.updateMany({ where: { inspectionId: id, id: { in: panelIds } }, data: { state: "queued" } });
     await tx.inspection.update({ where: { id }, data: { analysisState: "queued", status: "in-progress" } });
     return { id: job.id };
@@ -289,7 +290,7 @@ export async function replacePanel(user: Actor, id: string, panelId: string, bod
       if (!moved.count) throw new HttpError(409, "This photo already has a replacement");
       await tx.inspectionPanel.update({where:{id:replacement.id},data:{state:"queued",supersededAt:null}});
       const latest = await tx.analysisJob.aggregate({where:{inspectionId:id},_max:{generation:true}});
-      await tx.analysisJob.create({data:{inspectionId:id,generation:(latest._max.generation??0)+1,panelIds:[replacement.id]}});
+      await tx.analysisJob.create({data:{inspectionId:id,generation:(latest._max.generation??0)+1,runAfter:new Date(),panelIds:[replacement.id]}});
       await tx.inspection.update({where:{id},data:{analysisState:"queued",status:"in-progress"}});
       return {id:replacement.id,state:"queued"};
     });

@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
+import { notifyWorker } from "@/lib/rounds/worker";
 import type { Prisma } from "@prisma/client";
 import { demoOfficer } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -122,10 +123,22 @@ async function handle(request: Request, context: RouteContext) {
         return json({ success: true });
       }
       if (sub === "panels" && verb === "POST") return json(await registerPanels(user, id, (await input(request)).panels));
-      if (sub?.startsWith("replace/") && verb === "POST") return json(await replacePanel(user,id,sub.slice(8),await input(request)));
-      if (sub === "commit" && verb === "POST") return json(await commitInspection(user, id));
+      if (sub?.startsWith("replace/") && verb === "POST") {
+        const result = await replacePanel(user, id, sub.slice(8), await input(request));
+        if ("state" in result && result.state === "queued") after(notifyWorker);
+        return json(result);
+      }
+      if (sub === "commit" && verb === "POST") {
+        const result = await commitInspection(user, id);
+        if (result.analysisState === "queued") after(notifyWorker);
+        return json(result);
+      }
       if (sub === "reviews" && verb === "POST") return json(await reviewInspection(user, id, await input(request)));
-      if (sub === "retry" && verb === "POST") return json(await retryInspection(user, id, (await input(request)).panelIds));
+      if (sub === "retry" && verb === "POST") {
+        const result = await retryInspection(user, id, (await input(request)).panelIds);
+        after(notifyWorker);
+        return json(result);
+      }
       if (sub?.startsWith("evidence/") && verb === "GET") return evidence(user, id, sub.slice(9));
       if (sub?.startsWith("reports/") && verb === "GET") {
         const full = await inspectDetail(user,id);
