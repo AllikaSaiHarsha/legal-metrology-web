@@ -126,3 +126,21 @@ body :is(.text-red-400,.text-rose-400){color:#a42e35}
 .rounds-command-results button:hover,.rounds-command-results button:focus-visible{background:var(--rounds-soft)}
 .rounds-command-results p{padding:12px;color:var(--rounds-muted)}
 @media(max-width:760px){.rounds-command-trigger span,.rounds-command-trigger kbd{display:none}}
+/* Keep the account and admin controls reachable on narrow phones. */
+form.rounds-visit-list.rounds-fields{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;gap:18px}
+.rounds-stop-form{align-items:end;align-content:start;grid-auto-rows:max-content;min-width:0}
+.rounds-stop-form[role=group]{grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr));border-top:1px solid var(--rounds-border);padding-top:12px}
+.rounds-stop-form label,.rounds-stop-form input,.rounds-stop-form select{min-width:0}
+.rounds-message{flex-wrap:wrap;overflow-wrap:anywhere}
+@media(max-width:540px){
+ .rounds-title{flex-wrap:wrap}
+ .rounds-nav-tools,.rounds-brand{flex-wrap:nowrap}
+ .rounds-brand{font-size:22px;gap:5px}
+ .rounds-nav{min-height:62px}
+ .rounds-nav-tools{flex-shrink:0}
+ .rounds-nav-tools:has(>span){flex-wrap:wrap;max-width:146px}.rounds-nav-tools>span{font-size:11px}
+ .rounds-nav .rounds-menu[open]>div{max-width:calc(100vw - 60px)}
+ .rounds-nav .rounds-menu a{border-radius:12px}
+ .rounds-stop-form,.rounds-stop-form[role=group]{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:355px){.rounds-brand{font-size:20px}.rounds-nav{gap:4px;padding:0 8px}.rounds-brand svg{width:21px}}

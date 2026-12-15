@@ -3,8 +3,7 @@ import { actor, requireAdmin } from "@/lib/rounds/auth";
 import { fail } from "@/lib/rounds/http";
 import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+
 
 export async function GET(request:Request) {
   try {
@@ -26,8 +25,7 @@ export async function GET(request:Request) {
 
     return NextResponse.json(users);
   } catch (error) {
-    console.error("Failed to fetch users:", error);
-    return NextResponse.json({ error: "Failed to fetch users" }, { status: 500 });
+    return fail(error);
   }
 }
 
@@ -37,11 +35,12 @@ export async function POST(req: Request) {
     requireAdmin(viewer);
 
     const body = await req.json();
-    const { name, password, role } = body;
+    const { password, role } = body;
+    const name = typeof body.name === "string" ? body.name.trim() : "";
     const email=typeof body.email==="string"?body.email.trim().toLowerCase():"";
 
-    if (!email || typeof password!=="string" || password.length < 8 || password.length > 72 || !name || (role && !["admin","inspector"].includes(role))) {
-      return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || typeof password!=="string" || password.length < 8 || Buffer.byteLength(password) > 72 || !name || (role && !["admin","inspector"].includes(role))) {
+      return NextResponse.json({ error: "Enter an officer name, a valid email, a role and a password of at least 8 characters and at most 72 bytes." }, { status: 400 });
     }
 
     // Check if user already exists

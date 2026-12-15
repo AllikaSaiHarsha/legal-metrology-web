@@ -26,3 +26,11 @@ See [API contract](rounds-api.md) and [feature parity](rounds-parity.md).
 
 The local PostgreSQL run applied both migrations, checked permissions and visit assignment, replayed the upload receipt and photo replacement, and preserved the original photo in the historical report. The runner used a deterministic model response and a loopback storage fixture. The browser run covered verified sign-in, desktop and narrow layouts, several package photos, and PDF, CSV and JSON downloads.
 For local synthetic records, run node --env-file=.env scripts/rounds-demo.mjs after creating the demo inspector. The seed runs only against the loopback demo database.
+
+## Web administration and mobile sync
+
+Use Account → Team to create an officer. The officer signs in on mobile with the same credentials. Choose **Assign route** on the officer card or use **Visits** to reassign an unfinished route. A web admin sees active mobile sessions, completed stops, server-known pending transfers, receipt counts and the latest receipt time. A valid session is not a device presence signal. Drafts stored only on the device are private until an upload begins.
+
+Use Refresh or return to the web tab for current progress. Foregrounding the app, reconnecting or pulling to refresh updates the officer profile and routes. Password resets revoke mobile access and require sign-in with the same account to resume saved drafts. Reassign unfinished work and finish offline uploads before removing an account. Historical reports keep the officer details recorded at capture.
+
+For a local integration test only, use a disposable database named `rounds_team_preview` on `127.0.0.1:56193`, web at `http://127.0.0.1:3000`, and a test S3-compatible endpoint at `http://127.0.0.1:59000`. Set `DATABASE_URL` to that local database, `ROUNDS_TEST_ORIGIN` to the web origin and `ROUNDS_TEAM_TEST=1`. Run `npx playwright test tests/e2e/team-handoff.spec.ts`. The test creates a separate synthetic team and tiny test image. Use a disposable database and bucket. No Gemini key is needed.

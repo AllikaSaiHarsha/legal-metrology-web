@@ -37,6 +37,13 @@ export default function RoundsRegistry({reportMode=false}: {reportMode?:boolean}
  const [activeFilters,setActiveFilters]=useState(emptyFilters);
  const [page,setPage]=useState(1);
  const [epoch,setEpoch]=useState(0);
+ const [owner,setOwner]=useState<string|null>(null);
+ useEffect(()=>{
+   setOwner(new URLSearchParams(window.location.search).get("ownerId") || "");
+   const refresh=()=>setEpoch(n=>n+1);
+   window.addEventListener("focus",refresh);
+   return ()=>window.removeEventListener("focus",refresh);
+ },[]);
  const [busy,setBusy]=useState("");
  const [error,setError]=useState("");
  const [message,setMessage]=useState("");
@@ -44,10 +51,12 @@ export default function RoundsRegistry({reportMode=false}: {reportMode?:boolean}
  useEffect(()=>{void request<{id:string;role:string}>("/me").then(setUser).catch(()=>undefined);},[]);
  useEffect(()=>{
   let live=true;
+  if(owner===null)return;
   const params=new URLSearchParams({q:search,page:String(page),status,...activeFilters});
+  if(owner)params.set("ownerId",owner);
   void request<Registry>("/inspections?"+params).then(value=>{if(live)setRegistry(value);}).catch(err=>{if(live)setError(err.message);});
   return()=>{live=false;};
- },[search,status,page,epoch,activeFilters]);
+ },[search,status,page,epoch,activeFilters,owner]);
 
  async function exportFile(item:Entry,format:"pdf"|"csv"|"json") {
   setBusy(item.id);setError("");
@@ -64,7 +73,11 @@ export default function RoundsRegistry({reportMode=false}: {reportMode?:boolean}
  return <main className="rounds-page">
   <div className="rounds-title"><div><h1>{reportMode?"Inspection reports":"Inspections"}</h1>
   <p className="rounds-caption">{reportMode?"Export the saved assessment and the evidence behind it.":"Search saved inspections and reopen their evidence."}</p></div>
-  <Link href="/scan" className="rounds-button rounds-primary"><ScanLine size={18}/>New scan</Link></div>
+  <div className="rounds-actions"><button className="rounds-button" onClick={()=>setEpoch(n=>n+1)}>Refresh</button>
+  <Link href="/scan" className="rounds-button rounds-primary"><ScanLine size={18}/>New scan</Link></div></div>
+  {owner&&<div className="rounds-message">Filtered by officer account
+    <button className="rounds-button" onClick={()=>{setOwner("");setPage(1);window.history.replaceState(null,"",window.location.pathname);}}>Show all officers</button>
+    <Link href="/team">Back to team</Link></div>}
   {error&&<p role="alert" className="rounds-alert">{error}</p>}
   {message&&<p role="status" className="rounds-message">{message}</p>}
   {registry?.summary&&<section className="rounds-overview rounds-registry-summary" aria-label="Registry totals">

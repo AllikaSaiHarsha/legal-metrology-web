@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Activity, ArrowRight, ClipboardCheck, ScanLine, ShieldAlert, Route } from "lucide-react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { getDynamicDashboardStats, hydrateStoreFromDB, subscribeStore } from "@/lib/inspectionsStore";
@@ -18,12 +18,21 @@ export default function Dashboard() {
  const [metrics,setMetrics]=useState<Metrics>();
  const [error,setError]=useState("");
  const [loading,setLoading]=useState(true);
- useEffect(()=>{
-  void request<Metrics>("/dashboard").then(setMetrics).catch(err=>setError(err.message)).finally(()=>setLoading(false));
-  const unsubscribe=subscribeStore(()=>setStats(getDynamicDashboardStats()));
-  void hydrateStoreFromDB().then(()=>setStats(getDynamicDashboardStats()));
-  return unsubscribe;
+ const revision=useRef(0);
+ const refresh=useCallback(()=>{
+  const ticket=++revision.current;
+  setError("");setLoading(true);
+  void Promise.all([request<Metrics>("/dashboard"),hydrateStoreFromDB()]).then(([value])=>{
+   if(ticket===revision.current){setMetrics(value);setStats(getDynamicDashboardStats());}
+  }).catch(err=>{if(ticket===revision.current)setError(err.message);})
+    .finally(()=>{if(ticket===revision.current)setLoading(false);});
  },[]);
+ useEffect(()=>{
+  const unsubscribe=subscribeStore(()=>setStats(getDynamicDashboardStats()));
+  refresh();
+  window.addEventListener("focus",refresh);
+  return ()=>{unsubscribe();window.removeEventListener("focus",refresh);};
+ },[refresh]);
  const kpis = [
   {label:"Inspections",value:metrics?.total,icon:ClipboardCheck},
   {label:"Reviewed compliance",value:metrics?.complianceRate==null?null:metrics.complianceRate+"%",icon:Activity},
@@ -33,7 +42,8 @@ export default function Dashboard() {
 
  return <main className="rounds-page rounds-dashboard">
   <div className="rounds-title"><div><h1>Inspection dashboard</h1><p className="rounds-caption">Team inspections and field activity</p></div>
-   <Link className="rounds-button rounds-primary" href="/scan"><ScanLine size={18}/>Scan a package</Link></div>
+   <div className="rounds-actions"><button className="rounds-button" disabled={loading} onClick={refresh}>Refresh</button>
+   <Link className="rounds-button rounds-primary" href="/scan"><ScanLine size={18}/>Scan a package</Link></div></div>
   {error&&<p className="rounds-alert" role="alert">{error}</p>}
   <section className="rounds-overview" aria-label="Inspection totals">{kpis.map(({label,value,icon:Icon})=><div className="rounds-card rounds-kpi" key={label}>
    <Icon size={19}/><div><p>{label}</p><b>{value??"—"}</b></div>{label==="Reviewed compliance"&&metrics?.complianceRate==null&&!loading&&<small>No reviewed inspections</small>}</div>)}</section>

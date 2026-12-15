@@ -117,8 +117,8 @@ const routeWithStops = {
   } }
 } satisfies Prisma.RouteInclude;
 
-export function routes(user: Actor) {
-  return prisma.route.findMany({ where: { teamId: user.teamId, ...(user.role === "admin" ? {} : { assigneeId: user.id }) },
+export function routes(user: Actor, assignee?: string) {
+  return prisma.route.findMany({ where: { teamId: user.teamId, assigneeId: user.role === "admin" ? assignee : user.id },
     orderBy: [{ date: "desc" }, { name: "asc" }], take: 60, include: routeWithStops });
 }
 

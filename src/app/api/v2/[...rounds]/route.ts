@@ -1,4 +1,5 @@
 import { after, NextResponse } from "next/server";
+import { teamActivity } from "@/lib/rounds/team";
 import { notifyWorker } from "@/lib/rounds/worker";
 import type { Prisma } from "@prisma/client";
 import { demoOfficer } from "@/lib/auth";
@@ -26,7 +27,10 @@ async function handle(request: Request, context: RouteContext) {
         return json({...response,user});
       }
       if (path.endsWith("/login")) {
-        const user = await verifyCredentials(string(body.email, "email"), string(body.password, "password", 256));
+        if (typeof body.password !== "string" || !body.password || body.password.length > 256) {
+          throw new HttpError(400, "Invalid password");
+        }
+        const user = await verifyCredentials(string(body.email, "email"), body.password);
         const { response, row } = tokens();
         await prisma.mobileSession.create({ data: { ...row, userId: user.id } });
         return json({ ...response, user });
@@ -52,6 +56,7 @@ async function handle(request: Request, context: RouteContext) {
     }
     const user = await actor(request);
     if (path === "me" && verb === "GET") return json(user);
+    if (path === "team" && verb === "GET") return json(await teamActivity(user));
     if (path === "vision-health" && verb === "GET") {
       const origin=process.env.ROUNDS_VISION_ORIGIN;
       const remote=origin?await fetch(origin.replace(/\/$/,"")+"/api/v1/health",{cache:"no-store",signal:AbortSignal.timeout(3500)}).catch(()=>null):null;
@@ -83,7 +88,9 @@ async function handle(request: Request, context: RouteContext) {
         const dateFilter = (value: string | null) => value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : undefined;
         const from = dateFilter(params.get("from"));
         const to = dateFilter(params.get("to"));
-        const visible = { teamId: user.teamId, deletedAt: null, status: { not: "draft" } };
+        const ownerId = params.get("ownerId")?.trim().slice(0, 128);
+        const visible = { teamId: user.teamId, deletedAt: null, status: { not: "draft" },
+          ...(ownerId ? { ownerId } : {}) };
         const where: Prisma.InspectionWhereInput = { ...visible,
           ...(officer ? { inspector: { contains: officer, mode: "insensitive" } } : {}),
           ...(location ? { location: { contains: location, mode: "insensitive" } } : {}),
@@ -159,7 +166,10 @@ async function handle(request: Request, context: RouteContext) {
       requireOwner(user, session.ownerId);
       return json({ id: session.inspectionId, receipt: session.receipt, analysisState: session.inspection.analysisState });
     }
-    if (path === "routes" && verb === "GET") return json(await routes(user));
+    if (path === "routes" && verb === "GET") {
+      const assignee = new URL(request.url).searchParams.get("assignee");
+      return json(await routes(user, assignee || undefined));
+    }
     if (path === "routes" && verb === "POST") return json(await saveRoute(user, await input(request)), 201);
     if (/^routes\/[^/]+$/.test(path) && verb === "PATCH") return json(await saveRoute(user, await input(request), path.slice(7)));
     if (/^routes\/[^/]+$/.test(path) && verb === "GET") {
