@@ -3,7 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { Actor, hash, requireOwner } from "./auth";
 import { HttpError, string, uuid } from "./http";
-import { signedObject, uploadHeaders } from "./storage";
+import { signedObject, uploadSlot, verifyObject } from "./storage";
 import { Assessment, fields, PanelResult, PanelSpec, Review } from "./types";
 
 const json = (value: object) => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
@@ -94,16 +94,6 @@ export function parseManifest(value: unknown): PanelSpec[] {
   });
 }
 
-async function verifyObject(panel: { objectKey: string; sha256: string; byteLength: number }) {
-  const request = await signedObject(panel.objectKey, "HEAD", { "x-amz-checksum-mode": "ENABLED" }, true);
-  const response = await fetch(request, { cache: "no-store" });
-  if (response.status === 404) return false;
-  if (!response.ok) throw new HttpError(503, "Evidence storage could not verify the transfer");
-  const checksum = Buffer.from(panel.sha256, "hex").toString("base64");
-  return response.headers.get("x-amz-checksum-sha256") === checksum
-    && Number(response.headers.get("content-length")) === panel.byteLength;
-}
-
 export async function registerPanels(user: Actor, id: string, value: unknown) {
   const row = await inspection(user, id, true);
   if (!row.upload) throw new HttpError(409, "This inspection has no upload session");
@@ -123,9 +113,7 @@ export async function registerPanels(user: Actor, id: string, value: unknown) {
   const panels = await prisma.inspectionPanel.findMany({ where: { inspectionId: id }, orderBy: { ordinal: "asc" } });
   return { uploads: await Promise.all(panels.map(async panel => {
     if (row.upload?.receipt || await verifyObject(panel)) return { id: panel.id, uploaded: true };
-    const headers = uploadHeaders(panel.mime, panel.sha256);
-    const signed = await signedObject(panel.objectKey, "PUT", headers);
-    return { id: panel.id, uploaded: false, url: signed.url, headers };
+    return { id: panel.id, uploaded: false, ...await uploadSlot(panel) };
   })) };
 }
 
@@ -308,6 +296,5 @@ export async function replacePanel(user: Actor, id: string, panelId: string, bod
     throw new HttpError(409, "Replacement photo does not match the original request");
   }
   if (replacement.state !== "pending" || await verifyObject(replacement)) return {id:part.id,uploaded:true};
-  const headers = uploadHeaders(part.mime,part.sha256);
-  return {id:part.id,uploaded:false,headers,url:(await signedObject(replacement.objectKey,"PUT",headers)).url};
+  return { id: part.id, uploaded: false, ...await uploadSlot(replacement) };
 }

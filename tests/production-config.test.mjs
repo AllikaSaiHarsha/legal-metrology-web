@@ -35,3 +35,31 @@ test("private worker and internal storage targets are configurable", () => {
     if (invalid) assert.throws(() => validateWeb({...config, S3_INTERNAL_ENDPOINT:invalid}));
   }
 });
+
+const ref = "abcdefghijabcdefghij";
+const host = "aws-0-ap-south-1.pooler.supabase.com";
+const render = {
+  ...config, ROUNDS_SINGLE_CONTAINER:"1", SUPABASE_PROJECT_REF:ref,
+  DATABASE_URL:"postgresql://postgres."+ref+":test@"+host+":5432/postgres?schema=rounds&sslmode=require&connection_limit=3",
+  ROUNDS_SETUP_DB_HOST:host, ROUNDS_SETUP_DB_NAME:"postgres",
+  NEXTAUTH_URL:"https://rounds-test.onrender.com", RENDER_EXTERNAL_URL:"https://rounds-test.onrender.com",
+  S3_ENDPOINT:"https://"+ref+".storage.supabase.co/storage/v1/s3", ROUNDS_VISION_ORIGIN:"http://127.0.0.1:7860",
+};
+test("Render only trusts its own web origin, local worker and corresponding Supabase project", () => {
+  validateWeb(render);
+  for (const change of [
+    {NEXTAUTH_URL:"https://another.onrender.com"}, {ROUNDS_VISION_ORIGIN:"https://worker.onrender.com"},
+    {ROUNDS_SINGLE_CONTAINER:"0"}, {SUPABASE_PROJECT_REF:"x".repeat(20)},
+    {S3_ENDPOINT:render.S3_ENDPOINT+"?debug=1"}, {S3_ENDPOINT:render.S3_ENDPOINT.replace(ref, "other")},
+    {S3_INTERNAL_ENDPOINT:"http://storage:9000"},
+  ]) assert.throws(() => validateWeb({...render, ...change}));
+});
+test("Supabase initialization refuses other projects, public schema, transaction pools and missing TLS", () => {
+  for (const bad of [":6543", "public", "disable", "wrong", "duplicate"]) {
+    const value = bad === ":6543" ? render.DATABASE_URL.replace(":5432", bad) :
+      bad === "public" ? render.DATABASE_URL.replace("rounds", bad) :
+      bad === "disable" ? render.DATABASE_URL.replace("require", bad) :
+      bad === "wrong" ? render.DATABASE_URL.replace(ref, bad) : render.DATABASE_URL+"&schema=public";
+    assert.throws(() => validateDatabase({...render, DATABASE_URL: value}));
+  }
+});

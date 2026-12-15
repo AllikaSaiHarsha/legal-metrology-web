@@ -4,6 +4,7 @@ LegalMetrics helps Legal Metrology officers inspect packaged commodities. The sc
 
 The Rounds workspace adds optional assigned visits, numbered map pins and transfer status. Inspectors can still start a standalone scan from the dashboard. Team members share inspection history and analytics. Changes require the owner or an administrator.
 
+- [Render Free and a new Supabase project](docs/render-supabase.md)
 - [Local setup and migrations](docs/rounds-setup.md)
 - [Architecture](ARCHITECTURE.md)
 - [Application API](docs/rounds-api.md)

@@ -19,6 +19,8 @@ public/maplibre/**
 !tsconfig.json
 !postcss.config.mjs
 !next.config.ts
+!deploy/render/start.py
+!deploy/render/setup.mjs
 **/.env*
 **/*.pem
 **/*.key

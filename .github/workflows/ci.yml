@@ -23,7 +23,7 @@ jobs:
           --health-cmd "pg_isready -U roundstest -d rounds_worker_test"
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
-      DATABASE_URL: postgresql://roundstest:ci-only@127.0.0.1:5432/rounds_worker_test
+      DATABASE_URL: postgresql://roundstest:ci-only@127.0.0.1:5432/rounds_worker_test?schema=rounds&connection_limit=3
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -105,3 +105,16 @@ jobs:
           trap 'docker compose logs --tail 20 gateway storage; docker compose down' EXIT
           bash first-start.sh
           bash test-public.sh
+
+  render-smoke:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/codex/rounds-redesign'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the combined service and setup tools without publishing
+        run: |
+          docker build --target web -f deploy/render/Dockerfile -t rounds-setup:ci .
+          docker build -f deploy/render/Dockerfile -t rounds-render:ci .
+      - name: Test a private schema, sign-in and restart with a local PostgreSQL fixture
+        run: bash deploy/render/smoke.sh
