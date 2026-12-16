@@ -12,6 +12,12 @@ Browser or Android → Next.js /api/v2 → Supabase PostgreSQL and private Stora
                 assessment and report        signed photo
 ```
 
+## Releases from main
+
+CI tests pushes to `main` and pull requests targeting it. Pushes to `main` also test the containers on disposable runners. Git deployments are disabled for `main` and the retained redesign branch in this repository. Build and promote the two Vercel projects manually from reviewed commits. No CI job publishes an image, migrates the live database or deploys Render.
+
+The Render blueprint selects `main` for new installations with automatic deploys off. Leave the existing fallback at its tested revision until an intentional refresh. Retain its branch and the prior web deployment for rollback. For older Render services that still track `main` automatically, use `[skip render]` in the merge commit message when no deployment is intended.
+
 ## Existing workspace cutover
 
 1. Keep the previous deployment ID and Render service available. Use the existing Supabase database, schema, credentials, private bucket and NextAuth secret. No migration, reset, or seed is needed for an existing Rounds schema.

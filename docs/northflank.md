@@ -15,7 +15,7 @@ Use a new **Sandbox** project named `legalmetrics-test` for testing. Keep the cu
 
 ## 1. Prepare an empty project
 
-1. Sign in at [Northflank](https://app.northflank.com/). Choose Sandbox and the nearest available region. Link only the two source repositories. Select branch `codex/rounds-redesign` on both. The mobile repository stays outside this project.
+1. Sign in at [Northflank](https://app.northflank.com/). Choose Sandbox and the nearest available region. Link only the two source repositories. Select branch `main` on both. The mobile repository stays outside this project.
 2. Add [PostgreSQL](https://northflank.com/docs/v1/application/databases-and-persistence/deploy-databases-on-northflank/deploy-postgresql-on-northflank) as `rounds-db`. Keep external access off. Use one instance and the smallest included configuration. Wait for it to become ready.
 3. In a runtime secret group, link the add-on's internal `POSTGRES_URI` under the alias `DATABASE_URL`. Restrict this group to `web` and the temporary setup job. Keep connection options supplied by Northflank. Check that the host and database name match this new add-on. Do not copy the former Neon URL, run `db push`, reset a database or run the legacy seed.
 4. Generate two different high-entropy secrets in a password manager. Store `NEXTAUTH_SECRET` only on web. Share `ROUNDS_SERVICE_TOKEN` only between web and vision. Never put private values in a build argument, Dockerfile, client variable, log or pull request.
@@ -64,7 +64,7 @@ ROUNDS_LEGACY_ANALYZE=0
 GEMINI_API_KEY=<private key>
 ```
 
-The service can reach web on its internal port. It gets signed reads for evidence and never receives database credentials. The worker checks on startup, after authenticated wake signals and when a retry or lease is due. An empty queue waits up to one hour for a missed notification. On the always-on PostgreSQL add-on you can choose 300 seconds to recover missed notifications sooner. Keep 3600 on Neon to allow it to sleep. Stop old continuously polling processes for the target environment when switching. See [worker details](https://github.com/AllikaSaiHarsha/legal-metrology-backend/blob/codex/rounds-redesign/docs/rounds-worker.md).
+The service can reach web on its internal port. It gets signed reads for evidence and never receives database credentials. The worker checks on startup, after authenticated wake signals and when a retry or lease is due. An empty queue waits up to one hour for a missed notification. On the always-on PostgreSQL add-on you can choose 300 seconds to recover missed notifications sooner. Keep 3600 on Neon to allow it to sleep. Stop old continuously polling processes for the target environment when switching. See [worker details](https://github.com/AllikaSaiHarsha/legal-metrology-backend/blob/main/docs/rounds-worker.md).
 
 ## 5. Verify and roll back
 

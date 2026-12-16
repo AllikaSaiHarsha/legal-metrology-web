@@ -2,9 +2,9 @@ name: Web CI
 
 on:
   push:
-    branches: [ main, 'codex/rounds-redesign' ]
+    branches: [main]
   pull_request:
-    branches: [ main, 'codex/rounds-redesign' ]
+    branches: [main]
 
 jobs:
   lint-and-typecheck:
@@ -56,7 +56,7 @@ jobs:
           NEXTAUTH_SECRET: ci-test-secret-not-for-production
 
   container-check:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/codex/rounds-redesign'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -107,7 +107,7 @@ jobs:
           bash test-public.sh
 
   render-smoke:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/codex/rounds-redesign'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

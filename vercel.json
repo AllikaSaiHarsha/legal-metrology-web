@@ -11,6 +11,7 @@
   },
   "git": {
     "deploymentEnabled": {
+      "main": false,
       "codex/rounds-redesign": false
     }
   }

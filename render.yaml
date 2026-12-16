@@ -5,7 +5,7 @@ services:
     runtime: docker
     plan: free
     region: singapore
-    branch: codex/rounds-redesign
+    branch: main
     dockerfilePath: ./deploy/render/Dockerfile
     dockerContext: .
     autoDeployTrigger: "off"

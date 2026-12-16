@@ -19,7 +19,7 @@ Android + dashboard → Render HTTPS → Next.js → Supabase PostgreSQL (rounds
 
 ## 2. Initialize the new workspace once
 
-Use Node 22.12+ and the web checkout on `codex/rounds-redesign`. Run `npm ci` when installing dependencies. Create a private file named `.env.render-setup` in the checkout root, outside cloud-synced folders. It is ignored by Git and the Docker build. Replace every placeholder locally. Use a separate first administrator password of at least 16 characters and at most 72 bytes.
+Use Node 22.12+ and the web checkout on `main`. Run `npm ci` when installing dependencies. Create a private file named `.env.render-setup` in the checkout root, outside cloud-synced folders. It is ignored by Git and the Docker build. Replace every placeholder locally. Use a separate first administrator password of at least 16 characters and at most 72 bytes.
 
 ```dotenv
 SUPABASE_PROJECT_REF=<project-reference>
@@ -40,7 +40,7 @@ If the connection fails, confirm the actual session pooler host, TLS, credential
 
 ## 3. Prepare the Render service
 
-In [Render](https://dashboard.render.com/) choose **New → Blueprint**. Select the web repository, branch `codex/rounds-redesign`, and `render.yaml`. Check for one **Free** Docker web service in Singapore. Stop if the screen requires a payment method, upgrade or recurring charge. Enter only the following values in the provider's private environment fields.
+In [Render](https://dashboard.render.com/) choose **New → Blueprint**. Select the web repository, branch `main`, and `render.yaml`. Check for one **Free** Docker web service in Singapore. Stop if the screen requires a payment method, upgrade or recurring charge. Enter only the following values in the provider's private environment fields.
 
 | Name | Source |
 | --- | --- |
