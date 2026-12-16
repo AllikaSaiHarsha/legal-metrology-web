@@ -1,8 +1,8 @@
 import type { NextConfig } from "next";
 
-// The Vercel UI routes authentication and API calls to the Render service.
-// The Render build itself leaves this unset and serves the API locally.
-const api = process.env.ROUNDS_API_ORIGIN;
+// The previous deployment and its Render origin remain available for rollback.
+// Queue deployments run the complete Next.js API in the same project.
+const api = process.env.ROUNDS_WORKER_MODE === "vercel" ? undefined : process.env.ROUNDS_API_ORIGIN;
 if (api && !/^https:\/\/[a-z0-9][a-z0-9-]*\.onrender\.com$/.test(api)) {
   throw new Error("ROUNDS_API_ORIGIN must be the HTTPS origin of the Render workspace.");
 }

@@ -7,14 +7,14 @@ import { persistAssessment, previousReviews } from "./inspections";
 import { signedObject } from "./storage";
 import { Assessment, PanelResult, Stop } from "./types";
 
-export async function claimJob() {
+export async function claimJob(onlyJob?: string) {
   // One read covers queued retries and running leases. An empty queue must
   // not open a write transaction or sweep the inspection tables.
   const [schedule] = await prisma.$queryRaw<Array<{ delay: number | null }>>(Prisma.sql`
     SELECT EXTRACT(EPOCH FROM (MIN(CASE WHEN j.state = 'running' THEN j."leaseUntil"
       ELSE j."runAfter" END) - (now() AT TIME ZONE 'UTC')))::float8 AS delay
     FROM "AnalysisJob" j JOIN "Inspection" i ON i.id = j."inspectionId"
-    WHERE i."deletedAt" IS NULL AND
+    WHERE i."deletedAt" IS NULL ${onlyJob ? Prisma.sql`AND j.id = ${onlyJob}` : Prisma.empty} AND
       ((j.state = 'queued' AND j.attempts < 4) OR j.state = 'running')`);
   if (schedule.delay === null) return { job: null, nextCheckSeconds: null };
   if (schedule.delay > 0) return { job: null, nextCheckSeconds: Math.ceil(schedule.delay) };
@@ -31,12 +31,13 @@ export async function claimJob() {
     const [job] = await tx.$queryRaw<Array<{id: string}>>(Prisma.sql`
       SELECT job.id FROM "AnalysisJob" AS job JOIN "Inspection" AS inspection
       ON inspection.id = job."inspectionId"
-      WHERE inspection."deletedAt" IS NULL AND job.attempts < 4 AND
+      WHERE inspection."deletedAt" IS NULL AND job.attempts < 4
+      ${onlyJob ? Prisma.sql`AND job.id = ${onlyJob}` : Prisma.empty} AND
       ((job.state = 'queued' AND job."runAfter" <= (now() AT TIME ZONE 'UTC')) OR (job.state = 'running' AND job."leaseUntil" <= (now() AT TIME ZONE 'UTC')))
       ORDER BY job."runAfter", job.id LIMIT 1 FOR UPDATE OF job SKIP LOCKED`);
     if (!job) return null;
     const row = await tx.analysisJob.update({ where: { id: job.id }, data: { state: "running",
-      attempts: { increment: 1 }, leaseToken: randomUUID(), leaseUntil: new Date(Date.now() + 15 * 60000) },
+      attempts: { increment: 1 }, leaseToken: randomUUID(), leaseUntil: new Date(Date.now() + (onlyJob ? 6 : 15) * 60000) },
       include: { inspection: { include: { panels: { where: { supersededAt: null } }, events: { orderBy: { revision: "asc" } } } } } });
     await tx.inspection.update({ where: { id: row.inspectionId }, data: { analysisState: "running" } });
     return row;
@@ -44,7 +45,7 @@ export async function claimJob() {
   // A competing worker won the lease, or cleanup exhausted the last attempt.
   if (!claim) return { job: null, nextCheckSeconds: 2 };
   const panels = claim.inspection.panels;
-  return { job: { id: claim.id, leaseToken: claim.leaseToken, applicability: claim.inspection.applicability,
+  return { job: { id: claim.id, inspectionId: claim.inspectionId, attempts: claim.attempts, leaseToken: claim.leaseToken, applicability: claim.inspection.applicability,
     reviews: previousReviews(claim.inspection.events), previous: panels.flatMap(p => p.result ? [p.result] : []),
     panels: await Promise.all(panels.filter(p => claim.panelIds.includes(p.id)).map(async p => ({
       id: p.id, url: (await signedObject(p.objectKey, "GET", undefined, true)).url }))) } };

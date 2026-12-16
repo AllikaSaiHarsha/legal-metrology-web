@@ -1,5 +1,14 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["sin1"],
+  "functions": {
+    "src/app/api/queues/analysis/route.ts": {
+      "maxDuration": 300,
+      "experimentalTriggers": [
+        { "type": "queue/v2beta", "topic": "rounds-analysis", "maxConcurrency": 2, "retryAfterSeconds": 20, "maxDeliveries": 16 }
+      ]
+    }
+  },
   "git": {
     "deploymentEnabled": {
       "codex/rounds-redesign": false

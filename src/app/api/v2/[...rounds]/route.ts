@@ -1,6 +1,12 @@
 import { after, NextResponse } from "next/server";
 import { teamActivity } from "@/lib/rounds/team";
 import { notifyWorker } from "@/lib/rounds/worker";
+import { enqueueAnalysis } from "@/lib/rounds/enqueue";
+
+async function dispatch(id: string) {
+  if (process.env.ROUNDS_WORKER_MODE === "vercel") await enqueueAnalysis(id);
+  else after(notifyWorker);
+}
 import type { Prisma } from "@prisma/client";
 import { demoOfficer } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -139,7 +145,13 @@ async function handle(request: Request, context: RouteContext) {
     const match = /^inspections\/([^/]+)(?:\/(.+))?$/.exec(path);
     if (match) {
       const [, id, sub] = match;
-      if (!sub && verb === "GET") return json(await inspectDetail(user, id));
+      if (!sub && verb === "GET") {
+        const detail = await inspectDetail(user, id);
+        if (process.env.ROUNDS_WORKER_MODE === "vercel" && ["queued", "running"].includes(detail.analysisState)) {
+          after(() => enqueueAnalysis(id, true));
+        }
+        return json(detail);
+      }
       if (!sub && verb === "DELETE") {
         await inspection(user, id, true);
         await prisma.inspection.update({ where: { id }, data: { deletedAt: new Date(), deletedBy: user.id } });
@@ -148,18 +160,18 @@ async function handle(request: Request, context: RouteContext) {
       if (sub === "panels" && verb === "POST") return json(await registerPanels(user, id, (await input(request)).panels));
       if (sub?.startsWith("replace/") && verb === "POST") {
         const result = await replacePanel(user, id, sub.slice(8), await input(request));
-        if ("state" in result && result.state === "queued") after(notifyWorker);
+        if ("state" in result && result.state === "queued") await dispatch(id);
         return json(result);
       }
       if (sub === "commit" && verb === "POST") {
         const result = await commitInspection(user, id);
-        if (result.analysisState === "queued") after(notifyWorker);
+        if (result.analysisState === "queued") await dispatch(id);
         return json(result);
       }
       if (sub === "reviews" && verb === "POST") return json(await reviewInspection(user, id, await input(request)));
       if (sub === "retry" && verb === "POST") {
         const result = await retryInspection(user, id, (await input(request)).panelIds);
-        after(notifyWorker);
+        await dispatch(id);
         return json(result);
       }
       if (sub?.startsWith("evidence/") && verb === "GET") return evidence(user, id, sub.slice(9));
