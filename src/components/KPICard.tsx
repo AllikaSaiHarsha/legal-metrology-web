@@ -7,7 +7,7 @@ import { AnimatedCounter } from "./AnimatedCounter";
 
 export interface KPICardProps {
   title: string;
-  value: number;
+  value: number | null;
   prefix?: string;
   suffix?: string;
   decimals?: number;
@@ -107,12 +107,12 @@ export function KPICard({
             {title}
           </p>
           <div className="text-3xl font-bold tracking-tight text-slate-100 flex items-baseline">
-            <AnimatedCounter
-              value={value}
+            {value === null ? "—" : <AnimatedCounter
+              value={value ?? 0}
               prefix={prefix}
               suffix={suffix}
               decimals={decimals}
-            />
+            />}
           </div>
         </div>
 

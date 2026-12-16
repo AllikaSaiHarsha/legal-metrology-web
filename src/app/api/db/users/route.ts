@@ -1,13 +1,16 @@
 import { NextResponse } from "next/server";
+import { actor, requireAdmin } from "@/lib/rounds/auth";
+import { fail } from "@/lib/rounds/http";
 import { prisma } from "@/lib/prisma";
 import bcrypt from "bcryptjs";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
 
-export async function GET() {
+
+export async function GET(request:Request) {
   try {
-    // Removed session check for mobile app syncing
+    const viewer=await actor(request);
+    requireAdmin(viewer);
     const users = await prisma.user.findMany({
+      where:{teamId:viewer.teamId},
       select: {
         id: true,
         name: true,
@@ -22,23 +25,22 @@ export async function GET() {
 
     return NextResponse.json(users);
   } catch (error) {
-    console.error("Failed to fetch users:", error);
-    return NextResponse.json({ error: "Failed to fetch users" }, { status: 500 });
+    return fail(error);
   }
 }
 
 export async function POST(req: Request) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session || (session.user as any).role !== "admin") {
-      return NextResponse.json({ error: "Unauthorized - Admin access required" }, { status: 401 });
-    }
+    const viewer=await actor(req);
+    requireAdmin(viewer);
 
     const body = await req.json();
-    const { name, email, password, role } = body;
+    const { password, role } = body;
+    const name = typeof body.name === "string" ? body.name.trim() : "";
+    const email=typeof body.email==="string"?body.email.trim().toLowerCase():"";
 
-    if (!email || !password || !name) {
-      return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || typeof password!=="string" || password.length < 8 || Buffer.byteLength(password) > 72 || !name || (role && !["admin","inspector"].includes(role))) {
+      return NextResponse.json({ error: "Enter an officer name, a valid email, a role and a password of at least 8 characters and at most 72 bytes." }, { status: 400 });
     }
 
     // Check if user already exists
@@ -58,6 +60,7 @@ export async function POST(req: Request) {
         email,
         password: hashedPassword,
         role: role || "inspector",
+        teamId:viewer.teamId,
       },
       select: {
         id: true,
@@ -69,7 +72,6 @@ export async function POST(req: Request) {
 
     return NextResponse.json(newUser, { status: 201 });
   } catch (error) {
-    console.error("Failed to create user:", error);
-    return NextResponse.json({ error: "Failed to create user" }, { status: 500 });
+    return fail(error);
   }
 }

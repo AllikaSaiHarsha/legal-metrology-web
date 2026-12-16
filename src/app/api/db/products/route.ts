@@ -1,24 +1,15 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
+import { actor } from "@/lib/rounds/auth";
+import { fail } from "@/lib/rounds/http";
 
-export async function GET() {
-  try {
-    const session = await getServerSession(authOptions);
-    if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const products = await prisma.product.findMany({
-      orderBy: {
-        createdAt: "desc"
-      }
-    });
-
-    return NextResponse.json(products);
-  } catch (error) {
-    console.error("Failed to fetch products:", error);
-    return NextResponse.json({ error: "Failed to fetch products" }, { status: 500 });
-  }
+export async function GET(request:Request) {
+ try {
+  const user=await actor(request);
+  return NextResponse.json(await prisma.product.findMany({
+   where:{ inspections:{ some:{teamId:user.teamId,deletedAt:null,status:{not:"draft"}} } },
+   include:{ inspections:{where:{teamId:user.teamId,deletedAt:null,status:{not:"draft"}},select:{id:true,date:true,status:true}} },
+   orderBy:{createdAt:"desc"},
+  }));
+ }catch(error){return fail(error);}
 }

@@ -25,3 +25,11 @@ public/uploads/*
 !public/uploads/.gitkeep
 .claude/
 CLAUDE.md
+
+/test-results/
+
+/playwright-report/
+
+/public/maplibre/
+/northflank-*.env
+/deploy/oracle/.initialized

@@ -14,6 +14,10 @@ interface Product {
   name: string;
   manufacturer: string;
   createdAt: string;
+  mrp: number|null;
+  netQuantity: string;
+  complianceStatus: string;
+  inspections?: {id:string;date:string;status:string}[];
 }
 
 export default function ProductsPage() {
@@ -126,10 +130,13 @@ export default function ProductsPage() {
 
                     <div className="flex items-center gap-2 text-slate-400 text-xs mt-2 truncate">
                       <Factory className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                      <span className="truncate">{product.manufacturer || "Manufacturer per label"}</span>
+                      <span className="truncate">{product.manufacturer || "Manufacturer unavailable"}</span>
                     </div>
                   </div>
 
+                  <div className="rounds-fields"><p>MRP {product.mrp == null ? "unavailable" : new Intl.NumberFormat("en-IN", {style:"currency",currency:"INR"}).format(product.mrp)} · {product.netQuantity || "Quantity unavailable"}</p>
+                    <p>{product.complianceStatus === "pending" ? "Pending review" : product.complianceStatus}</p>
+                    {product.inspections?.length ? <details><summary>Inspection history</summary>{product.inspections.map(item=><p key={item.id}><Link href={"/inspection/"+item.id}>{item.date.slice(0,10)} · {item.status}</Link></p>)}</details> : null}</div>
                   <div className="mt-5 pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs">
                     <div className="flex items-center gap-1.5 text-slate-400">
                       <Calendar className="w-3.5 h-3.5 text-slate-500" />

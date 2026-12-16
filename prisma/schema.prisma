@@ -41,6 +41,7 @@ model User {
   password      String?
   image         String?
   role          String    @default("inspector")
+  teamId        String       @default("default")
   accounts      Account[]
   sessions      Session[]
 }
@@ -62,22 +63,40 @@ model Product {
   expiryDate       String
   batchNo          String
   netQuantity      String
-  mrp              Float
+  mrp              Float?
   complianceStatus String
   createdAt        DateTime     @default(now())
 
-  inspection       Inspection?  
+  inspections      Inspection[]
 }
 
 model Inspection {
   id              String       @id
-  productId       String       @unique
+  productId       String
   inspector       String
   date            String
   location        String
   status          String
   imageUrl        String
-  complianceScore Int
+  complianceScore Int?
+  ownerId         String?
+  teamId          String       @default("default")
+  visitId         String?
+  revision        Int          @default(0)
+  analysisState   String       @default("legacy")
+  applicability   Json         @default("{}")
+  deletedAt       DateTime?
+  deletedBy       String?
+  panels          InspectionPanel[]
+  assessments     Assessment[]
+  events          ReviewEvent[]
+  reports         ReportRevision[]
+  upload          UploadSession?
+  jobs            AnalysisJob[]
+  snapshot        ProductSnapshot?
+  visit           Visit?       @relation(fields: [visitId], references: [id])
+  @@index([teamId, createdAt])
+  @@index([productId])
   createdAt       DateTime     @default(now())
 
   product         Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
@@ -103,6 +122,9 @@ model Detection {
   id           String      @id @default(cuid())
   inspectionId String
   category     String?
+  panelId      String?
+  canonicalField String?
+  panel        InspectionPanel? @relation(fields: [panelId], references: [id])
   label        String
   status       String
   boxX         Float
@@ -111,4 +133,154 @@ model Detection {
   boxHeight    Float
 
   inspection   Inspection  @relation(fields: [inspectionId], references: [id], onDelete: Cascade)
+}
+
+model InspectionPanel {
+  id           String @id
+  inspectionId String
+  ordinal      Int
+  label        String
+  objectKey    String @unique
+  sha256       String
+  mime         String
+  byteLength   Int
+  state        String @default("pending")
+  result       Json?
+  supersededAt DateTime?
+  replacementOfId String?
+  inspection   Inspection @relation(fields: [inspectionId], references: [id])
+  detections   Detection[]
+  @@index([inspectionId, ordinal])
+}
+
+model Assessment {
+  inspectionId String
+  revision     Int
+  data         Json
+  createdAt    DateTime @default(now())
+  inspection   Inspection @relation(fields: [inspectionId], references: [id])
+  @@id([inspectionId, revision])
+}
+
+model ReviewEvent {
+  id           String @id @default(cuid())
+  inspectionId String
+  actorId      String
+  field        String
+  revision     Int
+  value        Json
+  createdAt    DateTime @default(now())
+  inspection   Inspection @relation(fields: [inspectionId], references: [id])
+  @@index([inspectionId, revision])
+}
+
+model ProductSnapshot {
+  inspectionId String @id
+  data         Json
+  inspection   Inspection @relation(fields: [inspectionId], references: [id])
+}
+
+model ReportRevision {
+  inspectionId String
+  revision     Int
+  data         Json
+  createdAt    DateTime @default(now())
+  inspection   Inspection @relation(fields: [inspectionId], references: [id])
+  @@id([inspectionId, revision])
+}
+
+model Route {
+  id          String @id @default(cuid())
+  teamId      String
+  name        String
+  date        String
+  assigneeId  String
+  revision    Int @default(0)
+  stops       Stop[]
+  @@index([teamId, date])
+}
+
+model Stop {
+  id          String @id @default(cuid())
+  routeId     String
+  ordinal     Int
+  name        String
+  address     String
+  latitude    Float?
+  longitude   Float?
+  expected    Int
+  archivedAt  DateTime?
+  route       Route @relation(fields: [routeId], references: [id])
+  visit       Visit?
+  @@index([routeId, ordinal])
+}
+
+model Visit {
+  id          String @id @default(cuid())
+  stopId      String @unique
+  ownerId     String
+  startedAt   DateTime @default(now())
+  completedAt DateTime?
+  stop        Stop @relation(fields: [stopId], references: [id])
+  inspections Inspection[]
+}
+
+model UploadSession {
+  id           String @id @default(cuid())
+  inspectionId String @unique
+  operationId  String
+  teamId       String
+  ownerId      String
+  manifest     Json?
+  manifestHash String?
+  inspection   Inspection @relation(fields: [inspectionId], references: [id])
+  receipt      SyncReceipt?
+  parts        UploadPart[]
+  @@unique([teamId, operationId])
+}
+
+model UploadPart {
+  id        String @id
+  sessionId String
+  verified  Boolean @default(false)
+  session   UploadSession @relation(fields: [sessionId], references: [id])
+}
+
+model SyncReceipt {
+  id         String @id @default(cuid())
+  sessionId  String @unique
+  receivedAt DateTime @default(now())
+  session    UploadSession @relation(fields: [sessionId], references: [id])
+}
+
+model AnalysisJob {
+  id            String @id @default(cuid())
+  inspectionId  String
+  generation    Int
+  panelIds      String[]
+  state         String @default("queued")
+  runAfter      DateTime @default(now())
+  attempts      Int @default(0)
+  leaseToken    String?
+  leaseUntil    DateTime?
+  lastError     String?
+  inspection    Inspection @relation(fields: [inspectionId], references: [id])
+  @@index([state, runAfter])
+  @@unique([inspectionId, generation])
+}
+
+model MobileSession {
+  id               String   @id @default(cuid())
+  userId           String
+  accessHash       String   @unique
+  refreshHash      String   @unique
+  accessExpiresAt  DateTime
+  refreshExpiresAt DateTime
+  revokedAt        DateTime?
+  @@index([userId])
+}
+
+model UserPreference {
+  userId String @id
+  data   Json
 }

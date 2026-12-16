@@ -2,13 +2,28 @@ name: Web CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [main]
   pull_request:
-    branches: [ main ]
+    branches: [main]
 
 jobs:
   lint-and-typecheck:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: roundstest
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: rounds_worker_test
+          TZ: Asia/Kolkata
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U roundstest -d rounds_worker_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://roundstest:ci-only@127.0.0.1:5432/rounds_worker_test?schema=rounds&connection_limit=3
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -16,7 +31,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
           cache: 'npm'
 
       - name: Install dependencies
@@ -27,3 +42,79 @@ jobs:
 
       - name: Run TypeScript typecheck
         run: npx tsc --noEmit
+      - name: Check production settings with synthetic values
+        run: node --test tests/production-config.test.mjs
+      - name: Migrate disposable test database
+        run: npx prisma migrate deploy
+      - name: Test inspection contracts and queue leases
+        run: npx vitest run
+        env:
+          ROUNDS_QUEUE_TEST: '1'
+      - name: Build Next.js
+        run: npm run build
+        env:
+          NEXTAUTH_SECRET: ci-test-secret-not-for-production
+
+  container-check:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the sandbox image locally on the runner
+        run: docker build -t rounds-web:check .
+      - name: Verify container startup without publishing an image
+        run: |
+          docker run -d --name rounds-check -p 127.0.0.1:3000:3000 \
+            -e NEXTAUTH_SECRET=local-ci-only -e NEXTAUTH_URL=http://127.0.0.1:3000 rounds-web:check
+          trap 'docker logs rounds-check; docker stop rounds-check' EXIT
+          curl --silent --show-error --fail --retry 12 --retry-delay 2 --retry-all-errors --max-time 5 \
+            http://127.0.0.1:3000/login -o /dev/null
+          docker exec rounds-check node_modules/.bin/prisma --version
+          docker exec rounds-check node --check scripts/rounds-first-admin.mjs
+      - name: Verify production initialization against a disposable private database
+        run: |
+          docker network create --internal rounds-private
+          docker run -d --network rounds-private --name db \
+            -e POSTGRES_DB=rounds -e POSTGRES_PASSWORD=ci-only postgres:16-alpine
+          trap 'docker stop db' EXIT
+          for i in {1..30}; do
+            if docker exec db pg_isready -h 127.0.0.1 -U postgres -d rounds; then break; fi
+            sleep 1
+          done
+          run_setup() {
+            docker run --rm --network rounds-private \
+              -e ROUNDS_ENV=production -e ROUNDS_SETUP_DB_HOST=db -e ROUNDS_SETUP_DB_NAME=rounds \
+              -e DATABASE_URL=postgresql://postgres:ci-only@db:5432/rounds \
+              -e ROUNDS_SETUP_EMAIL=ci@example.invalid -e ROUNDS_SETUP_PASSWORD=fixture-only-never-real \
+              rounds-web:check node "$@"
+          }
+          run_setup scripts/rounds-production.mjs init-empty
+          if run_setup scripts/rounds-production.mjs init-empty; then exit 1; fi
+          run_setup scripts/rounds-first-admin.mjs
+          if run_setup scripts/rounds-first-admin.mjs; then exit 1; fi
+          test "$(docker exec db psql -U postgres -d rounds -Atc 'SELECT COUNT(*) FROM "User"')" = "1"
+      - name: Exercise public HTTPS, authentication and private evidence on a disposable runner
+        working-directory: deploy/oracle
+        env:
+          ROUNDS_SETUP_EMAIL: smoke@example.invalid
+          ROUNDS_SETUP_PASSWORD: synthetic-ci-test-only
+        run: |
+          docker tag rounds-web:check legalmetrics-web:private
+          python3 configure.py --ci
+          trap 'docker compose logs --tail 20 gateway storage; docker compose down' EXIT
+          bash first-start.sh
+          bash test-public.sh
+
+  render-smoke:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the combined service and setup tools without publishing
+        run: |
+          docker build --target web -f deploy/render/Dockerfile -t rounds-setup:ci .
+          docker build -f deploy/render/Dockerfile -t rounds-render:ci .
+      - name: Test a private schema, sign-in and restart with a local PostgreSQL fixture
+        run: bash deploy/render/smoke.sh

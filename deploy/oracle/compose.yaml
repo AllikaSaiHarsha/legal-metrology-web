@@ -1,0 +1,113 @@
+name: legalmetrics-private
+
+x-runtime: &runtime
+  restart: unless-stopped
+  logging:
+    driver: local
+    options: {max-size: 10m, max-file: "3"}
+
+x-database: &database
+  ROUNDS_ENV: production
+  ROUNDS_SETUP_DB_HOST: db
+  ROUNDS_SETUP_DB_NAME: rounds
+  DATABASE_URL: "postgresql://rounds:${APP_DB_PASSWORD:?required}@db:5432/rounds?connection_limit=5"
+
+services:
+  db:
+    <<: *runtime
+    image: postgres:16-alpine@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6
+    environment:
+      POSTGRES_DB: rounds
+      POSTGRES_PASSWORD: ${PG_ROOT_PASSWORD:?required}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?required}
+    volumes:
+      - database:/var/lib/postgresql/data
+      - ./init-db.sh:/docker-entrypoint-initdb.d/10-rounds.sh:ro
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h localhost -U postgres -d rounds"]
+      interval: 5s
+      timeout: 4s
+      retries: 30
+
+  storage:
+    <<: *runtime
+    image: chrislusf/seaweedfs:4.58@sha256:f26673b1a6c7545d8b68f70513ebe07b71d2c5d1173357039e5b679bcb5ea168
+    command: ["mini", "-dir=/data", "-ip=storage", "-ip.bind=0.0.0.0", "-admin.allowInsecureBind=false"]
+    environment:
+      AWS_ACCESS_KEY_ID: ${EVIDENCE_ID:?required}
+      AWS_SECRET_ACCESS_KEY: ${EVIDENCE_KEY:?required}
+      S3_BUCKET: rounds-evidence
+      WEED_ADMIN_PASSWORD: ${STORAGE_ADMIN_PASSWORD:?required}
+    volumes: [evidence:/data]
+    networks: [objects]
+
+  setup:
+    profiles: [bootstrap]
+    image: legalmetrics-web:private
+    environment: *database
+    networks: [data]
+    entrypoint: ["node"]
+    command: ["scripts/rounds-production.mjs", "init-empty"]
+    restart: "no"
+
+  web:
+    <<: *runtime
+    image: legalmetrics-web:private
+    build: ../..
+    networks: [data, application, objects]
+    depends_on:
+      db: {condition: service_healthy}
+      storage: {condition: service_started}
+    environment:
+      <<: *database
+      NEXTAUTH_URL: https://${ROUNDS_TLS_HOST:?required}
+      NEXTAUTH_URL_INTERNAL: http://web:3000
+      NEXTAUTH_SECRET: ${SESSION_SECRET:?required}
+      ROUNDS_VISION_ORIGIN: http://vision:7860
+      ROUNDS_SERVICE_TOKEN: ${WORKER_TOKEN:?required}
+      ROUNDS_WORKER_WAKE: "1"
+      ROUNDS_DEMO_MODE: "0"
+      S3_ENDPOINT: https://${ROUNDS_TLS_HOST:?required}
+      S3_INTERNAL_ENDPOINT: http://storage:8333
+      S3_REGION: us-east-1
+      S3_BUCKET: rounds-evidence
+      S3_ACCESS_KEY_ID: ${EVIDENCE_ID:?required}
+      S3_SECRET_ACCESS_KEY: ${EVIDENCE_KEY:?required}
+
+  vision:
+    <<: *runtime
+    build: ../../../legal-metrology-backend
+    depends_on: [web]
+    networks: [application, objects, inference]
+    environment:
+      ROUNDS_ENV: production
+      ROUNDS_WEB_ORIGIN: http://web:3000
+      ROUNDS_SERVICE_TOKEN: ${WORKER_TOKEN:?required}
+      ROUNDS_EMBEDDED_WORKER: "1"
+      ROUNDS_WORKER_SWEEP_SECONDS: "300"
+      ROUNDS_LEGACY_ANALYZE: "0"
+      GEMINI_API_KEY: ${GEMINI_API_KEY:?required}
+
+  gateway:
+    <<: *runtime
+    image: nginx:stable-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    depends_on: [web, storage]
+    ports: ["127.0.0.1:${ROUNDS_GATEWAY_PORT:-8180}:8080"]
+    networks: [application, objects, ingress]
+    volumes:
+      - ./gateway.conf.template:/etc/nginx/templates/default.conf.template:ro
+    environment:
+      ROUNDS_TLS_HOST: ${ROUNDS_TLS_HOST:?required}
+      NGINX_ENVSUBST_FILTER: "^ROUNDS_TLS_HOST$"
+
+networks:
+  data: {internal: true}
+  objects: {internal: true}
+  application: {internal: true}
+  inference: {}
+  ingress: {}
+
+volumes:
+  database: {}
+  evidence: {}
