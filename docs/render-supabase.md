@@ -1,5 +1,13 @@
 # LegalMetrics on Render Free and Supabase Free
 
+> **Manual standby.** The current application uses [Vercel and Supabase](vercel-supabase.md). Both retained Render web services have automatic deployment disabled. Keep that setting off and check the Free plan before a manual change.
+
+## Existing fallback
+
+For an incident, follow the [rollback checklist](operations.md#rollback). The combined image runs Next.js, FastAPI and its embedded worker. The older standalone backend provides vision only. The checked-in [blueprint](../render.yaml) targets `main` for a new service. The existing combined service was retained on its original redesign branch and tested release. Editing this file does not migrate that service.
+
+The setup below is for a **new isolated installation**. Do not create another project, new administrator or additional Render service to verify the current fallback.
+
 This deployment profile is for personal testing with sample packages. It starts one web service in Singapore, with no separate paid worker, disk or Render database. A public HTTPS address serves the dashboard and Android app. FastAPI listens on the container's loopback interface. PostgreSQL holds inspections, receipts and jobs. Evidence lives in private Supabase Storage. Gemini receives photos for analysis.
 
 ```text
@@ -57,7 +65,7 @@ The Dockerfile fetches the public backend at a pinned commit. Review and update 
 ## 4. Verify on the phone
 
 - Wait for a healthy service. `/api/render-ready` checks Next.js and local FastAPI only. Sign in to the dashboard to test the database. Create an inspector in Team and use that account in the Android preview.
-- Install a preview built from app commit `47a9cc2` or later. Enter the dashboard HTTPS origin without a path. Keep earlier unsynced drafts on their original workspace. Never clear app data to switch servers.
+- Install the [separate Android preview](https://github.com/AllikaSaiHarsha/legal-metrology-app/blob/main/docs/releases.md). Enter the isolated dashboard HTTPS origin without a path. Keep earlier unsynced drafts on their original workspace. Never clear app data to switch servers.
 - Save a sample photo offline, restart the app, reconnect over mobile data and sync. Verify one server receipt, a completed analysis, the correct original photo on the dashboard and matching export. Retry after a cold start if needed.
 - Applications receive short-lived upload grants tied to a panel and its SHA-256 digest. Next.js checks bytes before writing them. It reads the stored bytes on resume and commit to verify the checksum. Each verification consumes bandwidth. Do not share signed URLs.
 - If analysis stops, reopen the dashboard to wake the service, check the queue and retry failed panels. Render can interrupt work. The worker checks for jobs at startup, on notification and periodically while awake. PostgreSQL leases allow unfinished jobs to be reclaimed.
@@ -70,8 +78,10 @@ To roll back, suspend incoming work, preserve the database and bucket, and resto
 
 ## Automated verification
 
-`node --test tests/production-config.test.mjs` checks configuration. `npx vitest run` includes mocked evidence transfers. The redesign branch's Web CI runs the queue tests on a disposable PostgreSQL database and starts the combined image with a 512 MB limit in an isolated network. It tests sign-in before and after restart. It never connects to real Supabase, Gemini or Render services.
+`node --test tests/production-config.test.mjs` checks configuration. `npx vitest run` includes mocked evidence transfers. [Web CI on main](../.github/workflows/ci.yml) runs the queue tests on a disposable PostgreSQL database and starts the combined image with a 512 MB limit in an isolated network. It tests sign-in before and after restart. It never connects to real Supabase, Gemini or Render services.
 
-## Optional Vercel Hobby web UI
+## Previous Vercel proxy configuration
+
+This section describes the historical rollback target. The current queue deployment serves its own API and ignores the proxy origin.
 
 Deploy the same Next.js checkout on a personal Hobby project with `ROUNDS_API_ORIGIN` set to the Render HTTPS origin at build time. Give that project the matching `NEXTAUTH_SECRET` for the dashboard session guard, and its own Vercel origin as `NEXTAUTH_URL`. Only the Render service needs database, storage, Gemini and worker credentials. Do not set `ROUNDS_API_ORIGIN` on Render. Set `ROUNDS_BROWSER_ORIGIN` there to the exact public Vercel origin so browser uploads can reach the signed upload endpoint directly. Keep API rewrites uncached. An idle Render instance can delay sign-in and sync even when the UI loads quickly.

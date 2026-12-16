@@ -1,36 +1,89 @@
-# Rounds development and integration
+# Local workspace, accounts and migrations
 
-Start PostgreSQL and private MinIO with `docker compose -f compose.rounds.yml up -d`. Copy the environment example to `.env` and set independent random NextAuth and service secrets. Share the service token with FastAPI and its worker. Use the same hostname in `NEXTAUTH_URL`, the browser URL and the bucket's browser CORS configuration. On a physical device use a development hostname reachable from the device and configure both the application and bucket endpoints accordingly.
+[Dashboard](../README.md) · [Backend installation](https://github.com/AllikaSaiHarsha/legal-metrology-backend#run-locally) · [Mobile setup](https://github.com/AllikaSaiHarsha/legal-metrology-app/blob/main/docs/rounds.md) · [Hosted installation](vercel-supabase.md)
 
-Run `npm ci`, `npx prisma migrate deploy` and `npm run dev`. The local account helper accepts `ROUNDS_SETUP_EMAIL` and `ROUNDS_SETUP_PASSWORD` via environment variables. Run `node --env-file=.env scripts/rounds-user.mjs` against the Compose database. No default officer credentials are shipped.
+These steps create an isolated development workspace. Keep real officer accounts, cloud credentials and inspection photos out of local test data.
 
-For immediate analysis with minimal idle database traffic, set `ROUNDS_EMBEDDED_WORKER=1` on FastAPI and `ROUNDS_WORKER_WAKE=1` on web. Run only FastAPI in the backend checkout. See [Northflank setup](northflank.md) for private networking, an empty PostgreSQL database and the recovery interval. The app and web use the same Next.js origin. Configure `NEXT_PUBLIC_ROUNDS_MAP_STYLE` with a licensed MapLibre style. Stops remain usable as an ordered list independently of its tiles.
+## 1. Check out the services
 
-For an isolated demo instance, use its own database and bucket, set `ROUNDS_DEMO_MODE=1`, configure `ROUNDS_DEMO_EMAIL` and `NEXT_PUBLIC_ROUNDS_DEMO=1`, and create the demo inspector in that instance. The application rejects a demo identity outside the demo team. Configure the mobile demo flag only for that instance.
+Install Node.js 22.12 or newer in the 22 series, npm, Python 3.12, Git and Docker Compose v2. Open a terminal in a development folder.
+
+```sh
+git clone https://github.com/AllikaSaiHarsha/legal-metrology-web.git
+git clone https://github.com/AllikaSaiHarsha/legal-metrology-backend.git
+cd legal-metrology-web
+docker compose -f compose.rounds.yml up -d
+docker compose -f compose.rounds.yml ps -a
+```
+
+The [Compose file](../compose.rounds.yml) binds PostgreSQL to loopback port 55432, MinIO's S3 API to 9000 and its console to 9001. Wait for PostgreSQL to report healthy. The bucket initializer should exit successfully after creating `evidence`. If it keeps running, inspect `docker compose -f compose.rounds.yml logs bucket storage`.
+
+## 2. Configure the two processes
+
+In each fresh checkout copy `.env.example` to `.env`. In PowerShell use `Copy-Item .env.example .env`. In a POSIX shell use `cp .env.example .env`. Preserve any existing settings. Use a password manager to generate two independent random 32-byte secrets.
+
+| Setting | Development value or action |
+| --- | --- |
+| `DATABASE_URL` | Use the web example's Compose connection. Verify the host is localhost, port 55432 and database `rounds` before migrating. |
+| `NEXTAUTH_URL` | `http://localhost:3000`. Open exactly this origin so cookies and MinIO CORS agree. |
+| `NEXTAUTH_SECRET` | First generated value, web only. |
+| `ROUNDS_SERVICE_TOKEN` | Second generated value, identical in web and backend. |
+| `ROUNDS_VISION_ORIGIN` | Web calls `http://127.0.0.1:8000`. |
+| `ROUNDS_WEB_ORIGIN` | Backend calls `http://localhost:3000`. |
+| `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION` | Use `http://localhost:9000`, `evidence` and `us-east-1`. Match the local access keys to Compose. Leave Supabase overrides unset. |
+| `ROUNDS_EMBEDDED_WORKER`, `ROUNDS_WORKER_WAKE` | Set the backend and web switches respectively to `1` for a single embedded worker. Leave `ROUNDS_WORKER_MODE` unset on both. |
+| `GEMINI_API_KEY` | Backend only, required for live model calls. Mocked tests can run without a live key. |
+| `NEXT_PUBLIC_ROUNDS_MAP_STYLE` | Optional licensed MapLibre style URL. Without it use the ordered list. Public variables are visible in the browser. |
+
+## 3. Create a local account
+
+In the web checkout set `ROUNDS_SETUP_EMAIL` and `ROUNDS_SETUP_PASSWORD` in the local .env file for one test administrator. Use unique disposable credentials. Run the following commands only against the local database.
+
+```sh
+npm ci
+npx prisma migrate deploy
+node --env-file=.env scripts/rounds-user.mjs
+npm run dev
+```
+
+The [account helper](../scripts/rounds-user.mjs) accepts the local Compose database only and creates a new account. Run it once per email, then remove the two setup values. Create field officers through **Account → Team**. Do not load the legacy seed or use schema push on an existing workspace.
+
+## 4. Start analysis and verify a scan
+
+In a second terminal run the [backend installation](https://github.com/AllikaSaiHarsha/legal-metrology-backend#run-locally). Keep one Uvicorn process active. Open [local web](http://localhost:3000), sign in, and check [local vision health](http://127.0.0.1:8000/api/v1/health). A configured key count alone cannot verify inference.
+
+1. Open **Scanner** without an assignment and upload two non-sensitive package panels.
+2. Confirm the inspection ID survives a refresh. Check each visible reading on the correct panel.
+3. Save a correction, reopen the inspection and compare the report revision.
+4. Create a second officer and assign a stop. Confirm submitted packages and receipt counts in the team view. A session does not prove a phone is online.
+5. To stop development, interrupt both processes and run `docker compose -f compose.rounds.yml stop`. This preserves named volumes.
+
+For a local Android device, both web and storage addresses must resolve from the device. See [USB and remote access](https://github.com/AllikaSaiHarsha/legal-metrology-app/blob/main/docs/rounds.md#connect-a-device).
 
 ## Migrations and rollback
 
-For a fresh database, deploy both migrations. For an existing database created with `prisma db push`, compare the schema with the baseline on an isolated copy. Resolve the baseline as applied only after they match, then deploy the additive Rounds migration. Use a verified backup and record the existing row counts by table. Legacy rows retain their IDs and stored readings. Do not infer a source image if a saved reference is missing or an old browser cache is unavailable.
+The [migration directory](../prisma/migrations) contains `20261015000000_baseline` and `20261213000000_rounds`. A fresh database applies both. A populated database may already contain the original tables.
 
-For rollback, stop new writes and leave additive tables and the evidence bucket in place. Roll back presentation against the authenticated compatibility routes. Do not restore an old public-write API or point an old application at the new database without testing its schema assumptions. Export received records and reconcile pending work before changing servers.
+1. Back up the database and preserve private objects. Rehearse against an isolated restored copy. Record row counts and representative IDs across users, inspections, products, detections and violations.
+2. Run `npx prisma migrate status`. Compare a pre-migration schema with the baseline SQL. Resolve the baseline as applied **only** on an exact match without an existing baseline record. Never mark the Rounds migration applied just to silence drift.
+3. On the rehearsal copy, apply pending migrations with `npx prisma migrate deploy`. Recheck counts, identifiers, authorization and a historical inspection with missing evidence. Retain uncertain observations for review.
+4. Review differences before any hosted migration. Do not merge products by similar names or invent photo associations. An application rollback retains additive tables and evidence. Follow [rollback](operations.md#rollback) for traffic changes.
 
-## Data flow
+## Separate demonstration workspace
 
-The web API verifies identity, captures the operation ID and signs a checksum-bound direct PUT for each package panel. The commit transaction records one receipt and schedules one analysis job. The worker claims jobs using a lease and calls Gemini for each unfinished photo. It sends observations and the versioned assessment back through the internal service API. Postgres retains the assessment and the report snapshot in one revision. App and web reports use that revision.
+Use a separate database and bucket. Set `ROUNDS_DEMO_MODE=1`, `ROUNDS_DEMO_EMAIL` and `NEXT_PUBLIC_ROUNDS_DEMO=1` only there. Configure the setup email to match the demo inspector, create it with the local helper and run `node --env-file=.env scripts/rounds-demo.mjs` against the isolated loopback database. Keep production demo flags off. Never mix demo and real accounts.
 
-See [API contract](rounds-api.md) and [feature parity](rounds-parity.md).
+## Checks
 
-## Screens and verification
+```sh
+npm run lint
+npx tsc --noEmit
+node --test tests/production-config.test.mjs
+npx vitest run
+npm run build
+```
 
-[Dashboard](rounds-screens/dashboard.png), [scanner](rounds-screens/scanner.png), [narrow scanner](rounds-screens/scanner-mobile.png), [scorecard](rounds-screens/scorecard.png), [visits](rounds-screens/visits.png), [history](rounds-screens/history.png) and [reports](rounds-screens/reports.png). The screenshots use local test records. The Visits screenshot shows the list available without a tile-provider configuration.
-
-The local PostgreSQL run applied both migrations, checked permissions and visit assignment, replayed the upload receipt and photo replacement, and preserved the original photo in the historical report. The runner used a deterministic model response and a loopback storage fixture. The browser run covered verified sign-in, desktop and narrow layouts, several package photos, and PDF, CSV and JSON downloads.
-For local synthetic records, run node --env-file=.env scripts/rounds-demo.mjs after creating the demo inspector. The seed runs only against the loopback demo database.
-
-## Web administration and mobile sync
-
-Use Account → Team to create an officer. The officer signs in on mobile with the same credentials. Choose **Assign route** on the officer card or use **Visits** to reassign an unfinished route. A web admin sees active mobile sessions, completed stops, server-known pending transfers, receipt counts and the latest receipt time. A valid session is not a device presence signal. Drafts stored only on the device are private until an upload begins.
-
-Use Refresh or return to the web tab for current progress. Foregrounding the app, reconnecting or pulling to refresh updates the officer profile and routes. Password resets revoke mobile access and require sign-in with the same account to resume saved drafts. Reassign unfinished work and finish offline uploads before removing an account. Historical reports keep the officer details recorded at capture.
-
-For a local integration test only, use a disposable database named `rounds_team_preview` on `127.0.0.1:56193`, web at `http://127.0.0.1:3000`, and a test S3-compatible endpoint at `http://127.0.0.1:59000`. Set `DATABASE_URL` to that local database, `ROUNDS_TEST_ORIGIN` to the web origin and `ROUNDS_TEAM_TEST=1`. Run `npx playwright test tests/e2e/team-handoff.spec.ts`. The test creates a separate synthetic team and tiny test image. Use a disposable database and bucket. No Gemini key is needed.
+- **Browser** — Start a separate test workspace, set `ROUNDS_TEST_ORIGIN`, `ROUNDS_TEST_EMAIL` and `ROUNDS_TEST_PASSWORD`. Use `npx playwright install chromium` if necessary, then `npx playwright test tests/e2e/rounds.spec.ts`. The browser may also be supplied through `ROUNDS_TEST_CHROMIUM`.
+- **Team handoff** — Use a disposable `rounds_team_preview` database on `127.0.0.1:56193`, storage on `127.0.0.1:59000` and web at `http://127.0.0.1:3000`. Set `DATABASE_URL`, `ROUNDS_TEST_ORIGIN` and `ROUNDS_TEAM_TEST=1` for that fixture. Run `npx playwright test tests/e2e/team-handoff.spec.ts`.
+- **Queue** — [CI](../.github/workflows/ci.yml) runs `ROUNDS_QUEUE_TEST=1` against a disposable PostgreSQL database named `rounds_worker_test`. The test requires loopback. Do not substitute a shared database.
+- **Cloud** — The [optional cloud test](vercel-supabase.md#tests-and-rollback) uses a generated image and real provider quota. Run it separately from routine tests.

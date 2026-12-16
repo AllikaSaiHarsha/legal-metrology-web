@@ -1,4 +1,6 @@
-# LegalMetrics production configuration and cost estimate
+# Northflank production configuration and historical estimate
+
+> **Planning reference only.** This configuration is separate from the [current free testing profile](operations.md#costs-and-limits). The numbers below are historical planning assumptions. Obtain current pricing and approval before provisioning anything. Use isolated data if rehearsing these steps.
 
 **Preparation only.** No account, add-on, production user or paid resource is created by checking out this branch. Start with an empty Northflank PostgreSQL database and a separate private evidence bucket. Leave the former services and their data untouched. The public entry point is the new web HTTPS origin. The phone and browser never contact PostgreSQL or FastAPI directly.
 
@@ -21,7 +23,7 @@ Network egress is listed at $0.06 per GB. Confirm backup and log retention, buil
 | Workload | Runtime settings | Access |
 |---|---|---|
 | `web` | [Web template](../northflank-web.env.example) | HTTPS terminating at port 3000, health path `/login` |
-| `vision` | [Vision template](https://github.com/AllikaSaiHarsha/legal-metrology-backend/blob/main/northflank-vision.env.example) | Only internal HTTP 7860, health path `/api/v1/health` |
+| `vision` | [Vision configuration](https://github.com/AllikaSaiHarsha/legal-metrology-backend/blob/main/docs/rounds-worker.md#private-worker-service) | Only internal HTTP 7860, health path `/api/v1/health` |
 | `setup` | [One-time job template](../northflank-setup.env.example) | Web image, no ports, no automatic triggers or retries |
 | Mobile | [Production profile](https://github.com/AllikaSaiHarsha/legal-metrology-app/blob/main/eas.json) | Public web HTTPS origin only |
 

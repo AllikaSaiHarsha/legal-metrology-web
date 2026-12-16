@@ -1,5 +1,7 @@
 # LegalMetrics on Oracle with public HTTPS
 
+> **Optional self-hosting guide.** The active hosted application uses [Vercel and Supabase](../../docs/vercel-supabase.md). The [manual fallback](../../docs/operations.md#rollback) uses Render. No Oracle VM, capacity check or new network is needed for either deployment. Check tenancy limits, expected costs and backup recovery before considering an independent installation.
+
 The web dashboard, mobile sign-in and signed evidence uploads share one HTTPS origin. No VPN or USB bridge is needed. A public address does not grant access to inspections. The worker, PostgreSQL and storage admin interfaces have no published ports. The internal gateway binds only to loopback.
 
 ## Before creating a VM

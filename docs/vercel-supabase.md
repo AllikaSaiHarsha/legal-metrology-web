@@ -16,7 +16,13 @@ Browser or Android → Next.js /api/v2 → Supabase PostgreSQL and private Stora
 
 CI tests pushes to `main` and pull requests targeting it. Pushes to `main` also test the containers on disposable runners. Git deployments are disabled for `main` and the retained redesign branch in this repository. Build and promote the two Vercel projects manually from reviewed commits. No CI job publishes an image, migrates the live database or deploys Render.
 
-The Render blueprint selects `main` for new installations with automatic deploys off. Leave the existing fallback at its tested revision until an intentional refresh. Retain its branch and the prior web deployment for rollback. For older Render services that still track `main` automatically, use `[skip render]` in the merge commit message when no deployment is intended.
+The Render blueprint selects `main` for new installations with automatic deploys off. Leave the existing fallback at its tested revision until an intentional refresh. Retain its branch and the prior web deployment for rollback. Both retained Render services have Auto-Deploy off. Use `[skip render] [skip apk]` on a documentation-only push as an extra precaution.
+
+## Start here
+
+Use [operations](operations.md) for incident response, cost controls and rollback. This guide assumes the Rounds schema and private evidence bucket already exist. For local development use [Compose](rounds-setup.md). A fresh Supabase installation requires a separate, reviewed initialization. Follow only [database setup steps 1 and 2](render-supabase.md#1-start-empty) on a new project, then return here. The Vercel profile requires no Render service. Do not initialize the current workspace again.
+
+The queue logic is in the web repository. FastAPI is deployed from the [vision repository](https://github.com/AllikaSaiHarsha/legal-metrology-backend/blob/main/docs/rounds-worker.md). Both clients keep the same web origin across a compatible server upgrade.
 
 ## Existing workspace cutover
 

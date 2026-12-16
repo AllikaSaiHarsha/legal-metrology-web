@@ -1,15 +1,17 @@
 # LegalMetrics Rounds on Northflank
 
+> **Alternative evaluation only.** The current workspace uses [Vercel and Supabase](vercel-supabase.md) with [Render retained manually](render-supabase.md). No Northflank resource is required. Verify current eligibility and stop before any upgrade or paid resource. Do not connect an experimental worker to the active job queue.
+
 For a **new production workspace with no data import**, use the [production configuration and cost sheet](northflank-production.md). The following is a separate test-only setup.
 
-Use a new **Sandbox** project named `legalmetrics-test` for testing. Keep the current database, bucket, app URLs and draft PRs intact. This setup starts with empty PostgreSQL. It copies nothing from Neon. Creating a combined service starts a build and can deploy it, so follow the cloud steps only when ready to run a separate test environment.
+Use a new **Sandbox** project named `legalmetrics-test` for testing. Leave the existing database, evidence bucket and app URLs intact. This setup starts with empty PostgreSQL and imports no existing records. Creating a combined service starts a build and can deploy it, so follow the cloud steps only when ready to run a separate test environment.
 
 [Sandbox pricing](https://northflank.com/pricing) includes two services, two jobs and one database subject to the resource allowance. Check the account and the cost summary before creating resources. Stay in Sandbox and stop if payment for usage, extra storage or an upgrade is required. Northflank [requires a valid payment method for verification](https://northflank.com/docs/v1/application/billing/pricing-on-northflank), including on Sandbox. Gemini and evidence storage have separate quotas.
 
 | Component | Source | Network |
 |---|---|---|
-| `web` | [Web draft](https://github.com/AllikaSaiHarsha/legal-metrology-web/pull/2), root Dockerfile | Public HTTPS to HTTP 3000, internal `http://web:3000` |
-| `vision` | [Backend draft](https://github.com/AllikaSaiHarsha/legal-metrology-backend/pull/1), root Dockerfile | Project-only HTTP 7860, one process with embedded worker |
+| `web` | [Web Dockerfile](../Dockerfile) on `main` | Public HTTPS to HTTP 3000, internal `http://web:3000` |
+| `vision` | [Backend Dockerfile](https://github.com/AllikaSaiHarsha/legal-metrology-backend/blob/main/Dockerfile) on `main` | Project-only HTTP 7860, one process with embedded worker |
 | `rounds-db` | PostgreSQL add-on | Private, internal port 5432 |
 | `setup` | Manual job from the exact web image | No ports, no schedule, no automatic runs |
 
