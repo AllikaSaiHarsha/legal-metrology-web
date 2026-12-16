@@ -4,6 +4,12 @@ import { HttpError } from "./http";
 
 const URL_TTL = 300;
 
+// A server runtime may tee the HTTP body. Waiting for cancel() on just
+// one branch can hang until the other branch is consumed or released.
+function discard(body?: ReadableStream<Uint8Array> | ReadableStreamDefaultReader<Uint8Array> | null) {
+  void body?.cancel().catch(() => undefined);
+}
+
 export async function signedObject(key: string, method: "PUT" | "GET" | "HEAD" | "DELETE", headers?: HeadersInit, internal = false) {
   const endpoint = (internal && process.env.S3_INTERNAL_ENDPOINT) || process.env.S3_ENDPOINT;
   const { S3_BUCKET: bucket, S3_ACCESS_KEY_ID: accessKeyId, S3_SECRET_ACCESS_KEY: secretAccessKey } = process.env;
@@ -45,15 +51,18 @@ async function acceptStaged(panel: Pick<UploadPanel, "objectKey" | "byteLength" 
   const key = "staging/" + panel.objectKey;
   const request = await signedObject(key, "GET", undefined, true);
   const response = await fetch(request, { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(45000) });
-  if (response.status === 404) return false;
-  if (!response.ok || !response.body) throw new HttpError(503, "Unable to verify the staged upload");
+  if (!response.ok || !response.body) {
+    discard(response.body);
+    if (response.status === 404) return false;
+    throw new HttpError(503, "Unable to verify the staged upload");
+  }
   const reader = response.body.getReader();
   const bytes = new Uint8Array(panel.byteLength);
   let offset = 0;
   while (true) {
     const { value, done } = await reader.read();
     if (done) break;
-    if (offset + value.length > bytes.length) { await reader.cancel(); return false; }
+    if (offset + value.length > bytes.length) { discard(reader); return false; }
     bytes.set(value, offset);
     offset += value.length;
   }
@@ -61,11 +70,11 @@ async function acceptStaged(panel: Pick<UploadPanel, "objectKey" | "byteLength" 
   const put = await signedObject(panel.objectKey, "PUT", { "Content-Type": panel.mime }, true);
   const saved = await fetch(put, { body: bytes, cache: "no-store", redirect: "error",
     signal: AbortSignal.timeout(45000) });
-  await saved.body?.cancel();
+  discard(saved.body);
   if (!saved.ok) throw new HttpError(503, "Unable to save the verified photo");
   const remove = await signedObject(key, "DELETE", undefined, true);
   const cleanup = await fetch(remove, { redirect: "error", signal: AbortSignal.timeout(8000) }).catch(() => null);
-  await cleanup?.body?.cancel();
+  discard(cleanup?.body);
   if (!cleanup?.ok) console.warn("Temporary upload cleanup deferred.");
   return true;
 }
@@ -105,7 +114,7 @@ export async function storeSupabasePanel(request: Request, panel: UploadPanel) {
     const { value, done } = await reader.read();
     if (done) break;
     if (used + value.length > bytes.length) {
-      await reader.cancel();
+      discard(reader);
       throw new HttpError(413, "Photo exceeds the registered size");
     }
     bytes.set(value, used);
@@ -117,7 +126,7 @@ export async function storeSupabasePanel(request: Request, panel: UploadPanel) {
   const put = await signedObject(panel.objectKey, "PUT", { "Content-Type": panel.mime }, true);
   const response = await fetch(put, { body: bytes, cache: "no-store", redirect: "error",
     signal: AbortSignal.timeout(45000) });
-  await response.body?.cancel();
+  discard(response.body);
   if (!response.ok) throw new HttpError(503, "Storage could not save the photo");
 }
 
@@ -128,7 +137,7 @@ export async function verifyObject(panel: Pick<UploadPanel, "objectKey" | "byteL
     : await signedObject(panel.objectKey, "HEAD", { "x-amz-checksum-mode": "ENABLED" }, true);
   const response = await fetch(request, { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(45000) });
   if (!response.ok) {
-    await response.body?.cancel();
+    discard(response.body);
     if (response.status === 404) return usesStaging(panel.byteLength) ? acceptStaged(panel) : false;
     throw new HttpError(503, "Evidence storage could not verify the transfer");
   }
@@ -144,7 +153,7 @@ export async function verifyObject(panel: Pick<UploadPanel, "objectKey" | "byteL
     const { value, done } = await reader.read();
     if (done) break;
     size += value.length;
-    if (size > panel.byteLength) { await reader.cancel(); return false; }
+    if (size > panel.byteLength) { discard(reader); return false; }
     hash.update(value);
   }
   return size === panel.byteLength && hash.digest("hex") === panel.sha256;

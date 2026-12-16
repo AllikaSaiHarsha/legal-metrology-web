@@ -81,7 +81,7 @@ async function handle(request: Request, context: RouteContext) {
     }
     if (path === "vision-health" && verb === "GET") {
       const origin=process.env.ROUNDS_VISION_ORIGIN;
-      const remote=origin?await fetch(origin.replace(/\/$/,"")+"/api/v1/health",{cache:"no-store",signal:AbortSignal.timeout(3500)}).catch(()=>null):null;
+      const remote=origin?await fetch(origin.replace(/\/$/,"")+"/api/v1/health",{cache:"no-store",signal:AbortSignal.timeout(12000)}).catch(()=>null):null;
       const health=remote?.ok?await remote.json().catch(()=>null):null;
       return json({available:health?.status==="ok",configured:typeof health?.keys_configured==="number"&&health.keys_configured>0});
     }

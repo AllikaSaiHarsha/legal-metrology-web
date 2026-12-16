@@ -99,7 +99,7 @@ export async function registerPanels(user: Actor, id: string, value: unknown) {
   if (!row.upload) throw new HttpError(409, "This inspection has no upload session");
   const manifest = parseManifest(value);
   const manifestHash = hash(JSON.stringify(manifest));
-  await prisma.$transaction(async tx => {
+  const created = await prisma.$transaction(async tx => {
     const locked = await tx.$queryRaw<Array<{manifestHash: string | null; id: string}>>(
       Prisma.sql`SELECT id, "manifestHash" FROM "UploadSession" WHERE "inspectionId" = ${id} FOR UPDATE`);
     const session = locked[0];
@@ -108,11 +108,14 @@ export async function registerPanels(user: Actor, id: string, value: unknown) {
       await tx.uploadSession.update({ where: { id: session.id }, data: { manifestHash, manifest: json(manifest) } });
       await tx.inspectionPanel.createMany({ data: manifest.map((p, ordinal) => ({ ...p, ordinal, inspectionId: id, objectKey: "evidence/" + id + "/" + p.id })) });
       await tx.uploadPart.createMany({ data: manifest.map(({ id }) => ({ id, sessionId: session.id })) });
+      return true;
     }
+    return false;
   });
   const panels = await prisma.inspectionPanel.findMany({ where: { inspectionId: id }, orderBy: { ordinal: "asc" } });
   return { uploads: await Promise.all(panels.map(async panel => {
-    if (row.upload?.receipt || await verifyObject(panel)) return { id: panel.id, uploaded: true };
+    // A new manifest has never received upload grants. Check storage only on resume.
+    if (row.upload?.receipt || (!created && await verifyObject(panel))) return { id: panel.id, uploaded: true };
     return { id: panel.id, uploaded: false, ...await uploadSlot(panel) };
   })) };
 }
@@ -251,11 +254,24 @@ export async function assessOnBackend(panels: unknown, applicability: unknown, r
   const origin = process.env.ROUNDS_VISION_ORIGIN;
   const token = process.env.ROUNDS_SERVICE_TOKEN;
   if (!origin || !token) throw new HttpError(503, "The analysis service is unavailable");
-  const response = await fetch(origin.replace(/\/$/, "") + "/api/v1/assessment", { method: "POST",
-    headers: { "Content-Type": "application/json", "X-Rounds-Service": token },
-    body: JSON.stringify({ panels, applicability, reviews }), redirect: "error", signal: AbortSignal.timeout(12000) }).catch(() => null);
-  if (!response?.ok) throw new HttpError(503, "The assessment could not be refreshed. Try again.");
-  return response.json();
+  // Assessment is a pure calculation. A retry here cannot repeat Gemini
+  // inference or the subsequent review transaction.
+  const body = JSON.stringify({ panels, applicability, reviews });
+  for (const timeout of [12000, 18000]) {
+    try {
+      const response = await fetch(origin.replace(/\/$/, "") + "/api/v1/assessment", {
+        method: "POST", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(timeout),
+        headers: { "Content-Type": "application/json", "X-Rounds-Service": token }, body,
+      });
+      if (response.ok) return await response.json();
+      console.warn("Assessment unavailable", response.status);
+      void response.body?.cancel().catch(() => undefined);
+      if (response.status < 500) break;
+    } catch {
+      console.warn("Assessment connection interrupted");
+    }
+  }
+  throw new HttpError(503, "The assessment could not be refreshed. Try again.");
 }
 
 export async function replacePanel(user: Actor, id: string, panelId: string, body: Record<string, unknown>) {
